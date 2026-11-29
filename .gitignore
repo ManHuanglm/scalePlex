@@ -4,6 +4,7 @@
 build/
 .kotlin/
 out/
+bin/
 
 # IDE
 .idea/
@@ -36,3 +37,6 @@ Thumbs.db
 # Python 缓存
 __pycache__/
 *.pyc
+
+# 本地协作数据
+.workbuddy/

@@ -138,8 +138,8 @@ fun ScrollableTable(
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -148,13 +148,13 @@ fun ScrollableTable(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(with(density) { headerHeightPx.toDp() })
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)),
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 )
                 Column(modifier = Modifier.fillMaxSize().horizontalScroll(table.scroll)) {
                     Box(modifier = Modifier.onSizeChanged { headerHeightPx = it.height }) {
                         header()
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.width(table.totalWidth).weight(1f),
@@ -169,7 +169,7 @@ fun ScrollableTable(
                         .fillMaxHeight(),
                 )
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             HorizontalScrollbar(
                 adapter = rememberScrollbarAdapter(table.scroll),
                 modifier = Modifier.fillMaxWidth(),
@@ -196,4 +196,4 @@ private fun ResizeHandle(state: TableState, index: Int, minWidth: Dp, modifier: 
 
 /** 单元格通用内边距。 */
 @Composable
-fun Modifier.cellPadding(): Modifier = padding(horizontal = 8.dp, vertical = 6.dp)
+fun Modifier.cellPadding(): Modifier = padding(horizontal = 12.dp, vertical = 14.dp)

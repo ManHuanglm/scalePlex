@@ -61,7 +61,7 @@ fun LogDebugDialog(state: AppState, onDismiss: () -> Unit) {
         title = { Text(tr("log.title")) },
         text = {
             Column(modifier = Modifier.width(760.dp)) {
-                TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.surface) {
+                TabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(tr("log.tab.file")) })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(tr("log.tab.packet")) })
                 }

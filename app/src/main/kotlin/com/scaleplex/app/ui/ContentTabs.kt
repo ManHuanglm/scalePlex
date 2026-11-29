@@ -40,15 +40,17 @@ fun ContentTabs(state: AppState, refresh: MutableState<Int>, modifier: Modifier 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = UiDimens.PanelPadding, vertical = 10.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp),
         ) {
             when (state.selectedTab) {
-                0 -> DevicesPanel(state, refresh)
+                0 -> DashboardView(state, refresh)
                 1 -> PluPanel(state, refresh)
                 2 -> LabelPanel(state, refresh)
-                3 -> TradePanel(state, refresh)
-                4 -> SettingsPanel(state, refresh)
-                else -> AboutPanel()
+                3 -> DevicesPanel(state, refresh)
+                4 -> DeployView(state, refresh)
+                5 -> ConsoleView(state, refresh)
+                6 -> ReportPanel(state, refresh)
+                else -> SettingsPanel(state, refresh)
             }
         }
     }
@@ -56,7 +58,7 @@ fun ContentTabs(state: AppState, refresh: MutableState<Int>, modifier: Modifier 
 
 /**
  * 面板标题栏：左侧标题 + 可选副标题（统计信息），右侧操作按钮区。
- * 统一各业务页面的头部视觉层级。
+ * 排版取 M3 titleLarge（18sp/600）+ bodySmall 副标题，统一各业务页面的头部层级。
  */
 @Composable
 fun PanelHeader(
@@ -66,21 +68,22 @@ fun PanelHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(bottom = 10.dp),
+        modifier = modifier.fillMaxWidth().padding(bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
-                fontSize = 20.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.1.sp,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     subtitle,
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

@@ -1,47 +1,47 @@
 package com.scaleplex.app.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.scaleplex.app.AppState
 
 /**
- * 根布局（Scale Manager 风格）：顶部应用栏 + 大图标工具栏（RibbonBar），
- * 左侧电子秤列表（ScaleListPanel），右侧内容区，底部状态栏。
- * 窗口变窄时由各面板内部滚动条保证内容可达。
+ * 根布局（与设计稿 1:1）：
+ *   ┌──────────────────────────────────────────────┐
+ *   │ 顶栏 64dp：SP · 秤聚 ScalePlex · 搜索/主题/连接/下发 │
+ *   ├──────────┬───────────────────────────────────┤
+ *   │ 导航 208 │ 内容区（8 个视图）20/20/24 留白       │
+ *   ├──────────┴───────────────────────────────────┤
+ *   │ 状态栏 40dp                                    │
+ *   └──────────────────────────────────────────────┘
+ * 窗口宽度低于 [UiDimens.CompactBreakpoint] 时抽屉收为 76dp 图标栏（设计稿 @media 900px）。
+ * 窗口宽度通过 [LocalContentWidth] 下发，供各视图套用设计稿的 1180px 断点。
  */
 @Composable
 fun ScalePlexApp(state: AppState) {
     val refresh = remember { mutableStateOf(0) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        MenuBar(state, refresh)
-        RibbonBar(state, refresh)
-        Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            ScaleListPanel(
-                state = state,
-                modifier = Modifier.width(UiDimens.SidebarWidth).fillMaxHeight(),
-                refresh = refresh,
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .width(1.dp)
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-            )
-            ContentTabs(state, refresh, Modifier.weight(1f))
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val compact = maxWidth < UiDimens.CompactBreakpoint
+
+        CompositionLocalProvider(LocalContentWidth provides maxWidth) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                AppTopBar(state = state, refresh = refresh, compact = compact)
+
+                Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    NavigationDrawer(state, refresh, compact)
+                    ContentTabs(state, refresh, Modifier.weight(1f))
+                }
+
+                StatusBar(state)
+            }
         }
-        StatusBar(state)
     }
 }

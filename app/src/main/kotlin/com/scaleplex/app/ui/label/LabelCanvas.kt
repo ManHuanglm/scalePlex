@@ -74,25 +74,27 @@ fun LabelCanvas(
     modifier: Modifier = Modifier,
     oneToOne: Boolean = false,
     preview: Boolean = false,
+    rulers: Boolean = true,
 ) {
     val focusRequester = remember { FocusRequester() }
     BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // Dialog 首帧可能以 0 尺寸测量，pxPerMm 必须收敛为正数，否则 .size(负数) 触发约束崩溃
         val pxPerMm = if (oneToOne) 8f else {
+            val reserve = if (rulers) 20f else 0f
             val fit = minOf(
-                (maxWidth.value - 20f) / template.widthMm.coerceAtLeast(1),
-                (maxHeight.value - 20f) / template.heightMm.coerceAtLeast(1),
+                (maxWidth.value - reserve) / template.widthMm.coerceAtLeast(1),
+                (maxHeight.value - reserve) / template.heightMm.coerceAtLeast(1),
             )
             fit.coerceAtLeast(1f)
         }
         val paperWidth = (template.widthMm * pxPerMm).dp.coerceAtLeast(1.dp)
         val paperHeight = (template.heightMm * pxPerMm).dp.coerceAtLeast(1.dp)
         Column(horizontalAlignment = Alignment.Start) {
-            if (!preview) {
+            if (!preview && rulers) {
                 TopRuler(template.widthMm, pxPerMm)
             }
             Row {
-                if (!preview) {
+                if (!preview && rulers) {
                     LeftRuler(template.heightMm, pxPerMm)
                 }
                 Surface(

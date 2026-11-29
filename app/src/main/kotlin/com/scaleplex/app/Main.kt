@@ -62,8 +62,8 @@ fun main() {
             },
             title = I18n.t("app.title"),
             state = rememberWindowState(
-                width = 1280.dp,
-                height = 820.dp,
+                width = 1440.dp,
+                height = 900.dp,
                 position = WindowPosition(Alignment.Center),
             ),
         ) {

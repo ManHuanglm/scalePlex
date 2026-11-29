@@ -1,17 +1,21 @@
 package com.scaleplex.app.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -29,6 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +53,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -100,6 +107,15 @@ fun PluPanel(state: AppState, refresh: MutableState<Int>) {
     var categoryFilter by remember { mutableStateOf<Int?>(null) }
     val checked = remember { mutableStateListOf<Int>() }
 
+    // 顶栏全局搜索：消费请求后置空，避免进入本页时反复覆盖用户手动输入的关键字
+    LaunchedEffect(state.pluSearchRequest) {
+        val request = state.pluSearchRequest ?: return@LaunchedEffect
+        keyword = request
+        filterField = PluDao.FIELD_ALL
+        categoryFilter = null
+        state.pluSearchRequest = null
+    }
+
     val categoryNames = remember(refresh.value) { state.categoryService.nameMap() }
     val categories = remember(refresh.value) { state.categoryService.all() }
 
@@ -114,6 +130,7 @@ fun PluPanel(state: AppState, refresh: MutableState<Int>) {
     var showCategory by remember { mutableStateOf(false) }
     var showRecall by remember { mutableStateOf(false) }
     var showDownloadPick by remember { mutableStateOf(false) }
+    var showBatch by remember { mutableStateOf(false) }
     var batchResults by remember { mutableStateOf<Map<Long, BatchResult>?>(null) }
     var recallMessage by remember { mutableStateOf("") }
     var selectedPluNo by remember { mutableStateOf<Int?>(null) }
@@ -153,102 +170,8 @@ fun PluPanel(state: AppState, refresh: MutableState<Int>) {
     )
 
     Column(modifier = Modifier.fillMaxSize()) {
-        PanelHeader(
-            title = tr("tab.plu"),
-            subtitle = "${tr("common.total")} ${plus.size}${tr("common.count")} · " +
-                "${tr("plu.checkedCount")} ${checked.size}",
-        ) {
-            OutlinedButton(onClick = {
-                // 回收（参考 TOP2000「回收商品」）：弹窗选择要回收的秤，再逐台回收并回写本地库
-                showRecall = true
-            }) { Text(tr("plu.upload")) }
-            Button(onClick = {
-                editing = PluItem(pluNo = (state.pluService.count() + 1))
-                showEditor = true
-            }) { Text(tr("plu.add")) }
-            Button(onClick = {
-                // 先弹窗选择要下发的秤（全部启用秤或某一台），确认后再批量下发
-                showDownloadPick = true
-            }) { Text(tr("plu.download.selected")) }
-        }
-
-        // ---- 筛选区：筛选字段 + 搜索 + 类别筛选 ----
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            var fieldExpanded by remember { mutableStateOf(false) }
-            Box {
-                OutlinedButton(onClick = { fieldExpanded = true }) {
-                    Text(tr("plu.filterField") + "：" + filterFieldLabel(filterField), fontSize = 12.sp)
-                    Spacer(Modifier.width(4.dp))
-                    Text("▾", fontSize = 10.sp)
-                }
-                DropdownMenu(fieldExpanded, { fieldExpanded = false }) {
-                    listOf(
-                        PluDao.FIELD_ALL, PluDao.FIELD_BARCODE, PluDao.FIELD_PLU,
-                        PluDao.FIELD_NAME, PluDao.FIELD_CATEGORY,
-                    ).forEach { f ->
-                        DropdownMenuItem(onClick = { filterField = f; fieldExpanded = false }, text = {
-                            Text(filterFieldLabel(f))
-                        })
-                    }
-                }
-            }
-            OutlinedTextField(
-                value = keyword,
-                onValueChange = { keyword = it },
-                label = { Text(tr("plu.search")) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            var catExpanded by remember { mutableStateOf(false) }
-            Box {
-                OutlinedButton(onClick = { catExpanded = true }) {
-                    Text(
-                        categoryFilter?.let { "$it ${categoryNames[it] ?: ""}" } ?: tr("plu.filterDept"),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text("▾", fontSize = 10.sp)
-                }
-                DropdownMenu(catExpanded, { catExpanded = false }) {
-                    DropdownMenuItem(onClick = { categoryFilter = null; catExpanded = false }, text = {
-                        Text(tr("plu.filterDept"))
-                    })
-                    categories.forEach { cat ->
-                        DropdownMenuItem(onClick = { categoryFilter = cat.no; catExpanded = false }, text = {
-                            Text("${cat.no} ${cat.name}")
-                        })
-                    }
-                }
-            }
-        }
-
-        // ---- 次要操作区：编辑选中 / 类别资料 / 自动热键 / 导入 / 导出 ----
-        ToolbarRow {
-            OutlinedButton(
-                enabled = selectedPluNo != null,
-                onClick = {
-                    plus.firstOrNull { it.pluNo == selectedPluNo }?.let {
-                        editing = it
-                        showEditor = true
-                    }
-                },
-            ) { Text(tr("plu.editSelected")) }
-            OutlinedButton(onClick = { showCategory = true }) { Text(tr("category.title")) }
-            OutlinedButton(onClick = {
-                // 勾选优先，无勾选则按当前列表顺序依次编 1..N（参考银豹「自动生成热键」）
-                val targets = plus.filter { checked.contains(it.pluNo) }.ifEmpty { plus }
-                targets.forEachIndexed { i, p ->
-                    state.pluService.bulkEdit(listOf(p.pluNo)) { it.copy(hotKey = i + 1) }
-                }
-                refresh.value++
-            }) { Text(tr("plu.genHotkey")) }
-            OutlinedButton(onClick = {
+        M3Toolbar {
+            M3Button(tr("plu.importExcel"), tone = BtnTone.Success, onClick = {
                 val chooser = JFileChooser()
                 if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
                     state.pluService.saveAll(
@@ -256,8 +179,8 @@ fun PluPanel(state: AppState, refresh: MutableState<Int>) {
                     )
                     refresh.value++
                 }
-            }) { Text(tr("plu.import")) }
-            OutlinedButton(onClick = {
+            })
+            M3Button(tr("plu.exportCsv"), onClick = {
                 val chooser = JFileChooser()
                 chooser.selectedFile = File("plu_export.xlsx")
                 if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
@@ -267,7 +190,22 @@ fun PluPanel(state: AppState, refresh: MutableState<Int>) {
                         state.config.priceDecimals,
                     )
                 }
-            }) { Text(tr("plu.export")) }
+            })
+            M3Button(tr("plu.batchEdit"), tone = BtnTone.Ghost, onClick = {
+                if (checked.isEmpty()) inlineMessage = tr("plu.selectFirst") else showBatch = true
+            })
+            Text(
+                tr("plu.selectedPrefix") + " ${checked.size} " + tr("common.count"),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+            ToolbarSpacer()
+            M3Button(tr("plu.addGoods"), onClick = {
+                editing = PluItem(pluNo = (state.pluService.count() + 1))
+                showEditor = true
+            })
+            M3Button(tr("plu.download.selected"), tone = BtnTone.Primary, onClick = { showDownloadPick = true })
         }
 
         if (recallMessage.isNotBlank()) {
@@ -278,132 +216,96 @@ fun PluPanel(state: AppState, refresh: MutableState<Int>) {
                 modifier = Modifier.padding(bottom = 6.dp),
             )
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        if (inlineMessage.isNotBlank()) {
             Text(
-                tr("plu.inlineHint"),
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                inlineMessage,
+                fontSize = 12.sp,
+                color = UiColors.Error,
+                modifier = Modifier.padding(bottom = 6.dp),
             )
-            if (inlineMessage.isNotBlank()) {
-                Spacer(Modifier.width(12.dp))
-                Text(inlineMessage, fontSize = 12.sp, color = UiColors.Error)
-            }
         }
 
-        // ---- 表格（列宽拖拽 + 横纵滚动条）----
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            ScrollableTable(
-                table = table,
-                modifier = Modifier.fillMaxSize(),
-                header = {
-                    TableHeader(table) { index, _ ->
-                        if (index == 0) {
-                            Checkbox(
-                                checked = plus.isNotEmpty() && checked.containsAll(plus.map { it.pluNo }),
-                                onCheckedChange = { all ->
-                                    if (all) {
-                                        checked.addAll(plus.map { it.pluNo }.filter { !checked.contains(it) })
-                                    } else {
-                                        checked.removeAll(plus.map { it.pluNo }.toSet())
-                                    }
-                                },
-                                modifier = Modifier.cellPadding(),
-                            )
-                        } else {
-                            HeaderCell(pluHeaders()[index - 1])
-                        }
-                    }
-                },
+        Row(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // ---- 左：商品分类 ----
+            M3Card(
+                modifier = Modifier.width(UiDimens.SideColumnWidth).fillMaxHeight(),
+                padding = PaddingValues(16.dp),
             ) {
-                items(plus.size, key = { plus[it].pluNo }) { i ->
-                    val p = plus[i]
-                    val (hoverSource, hovered) = rememberRowHover()
-                    val widthsPx = table.widths.map { with(density) { it.toPx() } }
-                    TableRow(
-                        table,
-                        modifier = Modifier
-                            .background(
-                                when {
-                                    selectedPluNo == p.pluNo -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                                    hovered -> MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
-                                    else -> Color.Transparent
-                                },
-                            )
-                            .hoverable(hoverSource)
-                            // 单击选中；双击单元格进入单格编辑（只读列双击打开完整编辑窗口）
-                            .pointerInput(p.pluNo, widthsPx) {
-                                detectTapGestures(
-                                    onTap = { if (inlineEdit == null) selectedPluNo = p.pluNo },
-                                    onDoubleTap = doubleTap@{ offset ->
-                                        if (inlineEdit != null) return@doubleTap
-                                        var acc = 0f
-                                        var column = -1
-                                        for ((idx, width) in widthsPx.withIndex()) {
-                                            if (offset.x < acc + width) {
-                                                column = idx
-                                                break
-                                            }
-                                            acc += width
-                                        }
-                                        val cell = column - 1
-                                        if (cell >= 0) {
-                                            when {
-                                                cell in TOGGLE_COLUMNS -> commitCellToggle(p, cell)
-                                                cell in EDITABLE_COLUMNS -> {
-                                                    inlineEdit = InlineEdit(
-                                                        pluNo = p.pluNo,
-                                                        column = cell,
-                                                        value = cellText(cell, p, state, categoryNames),
-                                                    )
-                                                }
-                                                else -> {
-                                                    editing = p
-                                                    showEditor = true
-                                                }
-                                            }
-                                        }
-                                    },
-                                )
-                            },
-                    ) { index, _ ->
-                        if (index == 0) {
-                            Checkbox(
+                SectionLabel(tr("goods.categories"))
+                Spacer(Modifier.height(6.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    CategorySideItem(tr("category.all"), categoryFilter == null) { categoryFilter = null }
+                    categories.forEach { cat ->
+                        CategorySideItem(cat.name, categoryFilter == cat.no) { categoryFilter = cat.no }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                M3Button(
+                    tr("goods.addCategory"),
+                    tone = BtnTone.Ghost,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { showCategory = true },
+                )
+                M3Button(
+                    tr("plu.upload"),
+                    tone = BtnTone.Ghost,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { showRecall = true },
+                )
+                Spacer(Modifier.weight(1f))
+            }
+
+            // ---- 中：商品表格 ----
+            M3Card(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                padding = PaddingValues(0.dp),
+            ) {
+                GoodsTableHeader(plus, checked)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (plus.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        EmptyHint(tr("plu.empty"))
+                    }
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                        items(plus.size, key = { plus[it].pluNo }) { i ->
+                            val p = plus[i]
+                            GoodsTableRow(
+                                plu = p,
+                                categoryName = categoryNames[p.mainGroup] ?: p.mainGroup.toString(),
+                                price = Numbers.minorToDisplay(p.unitPrice, state.config.priceDecimals),
                                 checked = checked.contains(p.pluNo),
-                                onCheckedChange = { c ->
-                                    if (c) checked.add(p.pluNo) else checked.remove(p.pluNo)
+                                selected = selectedPluNo == p.pluNo,
+                                onCheck = { c -> if (c) checked.add(p.pluNo) else checked.remove(p.pluNo) },
+                                onSelect = { selectedPluNo = p.pluNo },
+                                onEdit = { editing = p; showEditor = true },
+                                onDelete = {
+                                    state.pluService.delete(p.pluNo)
+                                    checked.remove(p.pluNo)
+                                    if (selectedPluNo == p.pluNo) selectedPluNo = null
+                                    inlineMessage = tr("plu.deleted")
+                                    refresh.value++
                                 },
-                                modifier = Modifier.cellPadding(),
                             )
-                        } else {
-                            val column = index - 1
-                            PluCell(
-                                column = column,
-                                p = p,
-                                state = state,
-                                categoryNames = categoryNames,
-                                editing = inlineEdit?.takeIf {
-                                    it.pluNo == p.pluNo && it.column == column
-                                },
-                                onCommit = { input -> commitInlineEdit(p, column, input) },
-                                onCancel = { inlineEdit = null },
-                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                 }
             }
-            if (plus.isEmpty()) {
-                Text(
-                    tr("plu.empty"),
-                    modifier = Modifier.align(Alignment.Center),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                )
-            }
+
+            // ---- 右：标签预览 + 商品详情 ----
+            GoodsPreview(
+                plu = plus.firstOrNull { it.pluNo == selectedPluNo } ?: plus.firstOrNull(),
+                state = state,
+                categoryName = (plus.firstOrNull { it.pluNo == selectedPluNo } ?: plus.firstOrNull())
+                    ?.let { categoryNames[it.mainGroup] } ?: "",
+            )
         }
     }
 
@@ -436,6 +338,24 @@ fun PluPanel(state: AppState, refresh: MutableState<Int>) {
     }
     batchResults?.let {
         BatchResultDialog(state, it, onDismiss = { batchResults = null })
+    }
+    if (showBatch) {
+        BatchEditDialog(
+            categories = categories,
+            count = checked.size,
+            onDismiss = { showBatch = false },
+            onApply = { group, labelFormat ->
+                state.pluService.bulkEdit(checked.toList()) {
+                    it.copy(
+                        mainGroup = group ?: it.mainGroup,
+                        label1Format = labelFormat ?: it.label1Format,
+                    )
+                }
+                showBatch = false
+                inlineMessage = tr("plu.batchDone")
+                refresh.value++
+            },
+        )
     }
 }
 
@@ -1104,6 +1024,288 @@ private fun DahuaImportView(
                 onClick = { onImport(picked.map { flat[it].second }, true) },
                 enabled = !busy && picked.isNotEmpty(),
             ) { Text(tr("plu.recall.cover")) }
+        }
+    }
+}
+/** 侧栏分类项：20dp 圆角、选中 secondary-container（.side-list div.sel）。 */
+@Composable
+internal fun CategorySideItem(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                if (selected) colors.secondaryContainer else Color.Transparent,
+                RoundedCornerShape(20.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+    ) {
+        Text(
+            label,
+            fontSize = 13.5.sp,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            color = if (selected) colors.onSecondaryContainer else colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** 右侧预览栏：标签实物预览 + 商品详情（设计稿 .preview-col）。 */
+@Composable
+private fun GoodsPreview(plu: PluItem?, state: AppState, categoryName: String) {
+    val colors = MaterialTheme.colorScheme
+    val decimals = state.config.priceDecimals
+    val price = plu?.let { Numbers.minorToDisplay(it.unitPrice, decimals) } ?: "0.00"
+    val unitText = if (plu?.weightFlag == 1) "/ 件" else "/ kg"
+    M3Card(
+        modifier = Modifier.width(previewColumnWidth()).fillMaxHeight(),
+        padding = PaddingValues(16.dp),
+    ) {
+        SectionLabel(tr("goods.labelPreview"))
+        Spacer(Modifier.height(6.dp))
+        Surface(
+            modifier = Modifier.width(180.dp),
+            shape = RoundedCornerShape(6.dp),
+            color = Color.White,
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDDDDDD)),
+            shadowElevation = 1.dp,
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(
+                    plu?.name?.ifBlank { tr("goods.unnamed") } ?: tr("goods.unnamed"),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF111111),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "¥ $price $unitText",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFC00000),
+                )
+                Text(
+                    "PLU: ${plu?.pluNo ?: "----"}" + (plu?.eanCode?.takeIf { it.isNotBlank() }?.let { "  $it" } ?: ""),
+                    fontSize = 11.sp,
+                    color = Color(0xFF333333),
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                BarcodeStripes(Modifier.fillMaxWidth().height(26.dp).padding(top = 6.dp))
+                Text(
+                    java.time.LocalDate.now().toString(),
+                    fontSize = 11.sp,
+                    color = Color(0xFF333333),
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        SectionLabel(tr("goods.detail"))
+        Spacer(Modifier.height(4.dp))
+        if (plu == null) {
+            Text(tr("goods.clickRow"), fontSize = 13.sp, color = colors.onSurfaceVariant)
+        } else {
+            PreviewLine(tr("plu.field.name"), plu.name)
+            PreviewLine("PLU", plu.pluNo.toString())
+            PreviewLine(tr("plu.field.price"), "¥ $price $unitText")
+            PreviewLine(tr("plu.field.group"), categoryName.ifBlank { plu.mainGroup.toString() })
+            PreviewLine(tr("goods.labelFormat"), plu.label1Format.toString())
+            PreviewLine(tr("plu.field.barcode"), plu.eanCode.ifBlank { "-" })
+        }
+    }
+}
+
+@Composable
+private fun PreviewLine(label: String, value: String) {
+    Text(
+        "$label：$value",
+        fontSize = 13.sp,
+        lineHeight = 24.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** 条码示意：黑/白竖条按固定节奏平铺。 */
+@Composable
+private fun BarcodeStripes(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val widths = listOf(2f, 2f, 1f, 3f, 2f, 4f, 1f, 2f, 3f, 1f, 2f, 2f)
+        var x = 0f
+        var black = true
+        var i = 0
+        while (x < size.width) {
+            val w = widths[i % widths.size] * density
+            if (black) {
+                drawRect(
+                    color = Color.Black,
+                    topLeft = Offset(x, 0f),
+                    size = Size(w.coerceAtMost(size.width - x), size.height),
+                )
+            }
+            x += w
+            black = !black
+            i++
+        }
+    }
+}
+
+/** 批量编辑弹窗：统一分类 / 统一标签格式（对齐设计稿 batchEditGoods）。 */
+@Composable
+private fun BatchEditDialog(
+    categories: List<com.scaleplex.core.model.Category>,
+    count: Int,
+    onDismiss: () -> Unit,
+    onApply: (Int?, Int?) -> Unit,
+) {
+    var group by remember { mutableStateOf<Int?>(null) }
+    var labelFormat by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(tr("plu.batchEdit"), fontSize = 22.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    tr("plu.batchCount") + " " + count + " " + tr("common.count"),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SectionLabel(tr("goods.batchCategory"))
+                M3Select(
+                    value = categories.firstOrNull { it.no == group }?.name ?: tr("goods.keepCategory"),
+                    options = listOf("" to tr("goods.keepCategory")) + categories.map { it.no.toString() to it.name },
+                    onSelect = { group = it.toIntOrNull() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                SectionLabel(tr("goods.labelFormat"))
+                M3TextField(labelFormat, { labelFormat = it }, Modifier.fillMaxWidth(), tr("goods.keepFormat"))
+            }
+        },
+        confirmButton = {
+            M3Button(tr("common.ok"), tone = BtnTone.Primary, onClick = {
+                onApply(group, labelFormat.toIntOrNull())
+            })
+        },
+        dismissButton = { M3Button(tr("common.cancel"), tone = BtnTone.Ghost, onClick = onDismiss) },
+    )
+}
+
+/** 商品表头：与设计稿 8 列一致（勾选 / PLU / 名称 / 单价 / 分类 / 标签格式 / 条码 / 操作）。 */
+@Composable
+private fun GoodsTableHeader(plus: List<PluItem>, checked: MutableList<Int>) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().height(UiDimens.TableHeaderHeight)
+            .background(colors.surfaceContainerLow).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(32.dp)) {
+            Checkbox(
+                checked = plus.isNotEmpty() && checked.containsAll(plus.map { it.pluNo }),
+                onCheckedChange = { all ->
+                    if (all) checked.addAll(plus.map { it.pluNo }.filter { !checked.contains(it) })
+                    else checked.removeAll(plus.map { it.pluNo }.toSet())
+                },
+            )
+        }
+        HeaderText(tr("plu.field.no"), 90.dp)
+        HeaderText(tr("plu.field.name"), weight = 1.4f)
+        HeaderText(tr("plu.field.price"), 90.dp)
+        HeaderText(tr("goods.categories"), 110.dp)
+        HeaderText(tr("goods.labelFormat"), 90.dp)
+        HeaderText(tr("plu.field.barcode"), weight = 1.2f)
+        HeaderText(tr("common.actions"), 96.dp)
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.HeaderText(
+    text: String,
+    width: androidx.compose.ui.unit.Dp? = null,
+    weight: Float? = null,
+) {
+    val modifier = when {
+        width != null -> Modifier.width(width)
+        weight != null -> Modifier.weight(weight)
+        else -> Modifier
+    }
+    Text(
+        text,
+        modifier,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.5.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** 商品行：52dp 行高、悬停/选中底色，勾选与操作列固定宽。 */
+@Composable
+private fun GoodsTableRow(
+    plu: PluItem,
+    categoryName: String,
+    price: String,
+    checked: Boolean,
+    selected: Boolean,
+    onCheck: (Boolean) -> Unit,
+    onSelect: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val (hoverSource, hovered) = rememberRowHover()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(UiDimens.TableRowHeight)
+            .background(
+                when {
+                    selected -> colors.primary.copy(alpha = 0.10f)
+                    hovered -> colors.primary.copy(alpha = 0.06f)
+                    else -> Color.Transparent
+                },
+            )
+            .hoverable(hoverSource)
+            .clickable(onClick = onSelect)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(32.dp)) {
+            Checkbox(checked = checked, onCheckedChange = onCheck)
+        }
+        Text(plu.pluNo.toString(), Modifier.width(90.dp), fontSize = 13.sp, maxLines = 1)
+        Text(
+            plu.name,
+            Modifier.weight(1.4f).padding(end = 8.dp),
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(price, Modifier.width(90.dp), fontSize = 13.sp, maxLines = 1)
+        Text(
+            categoryName,
+            Modifier.width(110.dp).padding(end = 8.dp),
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(plu.label1Format.toString(), Modifier.width(90.dp), fontSize = 13.sp, maxLines = 1)
+        Text(
+            plu.eanCode.ifBlank { "-" },
+            Modifier.weight(1.2f).padding(end = 8.dp),
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(Modifier.width(96.dp), verticalAlignment = Alignment.CenterVertically) {
+            M3Button(tr("device.edit"), tone = BtnTone.Ghost, small = true, onClick = onEdit)
+            M3Button(tr("device.delete"), tone = BtnTone.Ghost, small = true, onClick = onDelete)
         }
     }
 }

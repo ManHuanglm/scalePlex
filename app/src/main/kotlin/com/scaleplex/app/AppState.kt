@@ -46,8 +46,10 @@ class AppState(
 
     var config: ScaleConfig by mutableStateOf(config)
     var darkMode by mutableStateOf(config.darkMode)
-    val bgColor get() = if (darkMode) androidx.compose.ui.graphics.Color(0xFF1E1F22)
-                        else androidx.compose.ui.graphics.Color(0xFFF5F6F8)
+
+    /** 窗口底色：与 Theme 的 background 令牌保持一致（浅色 #F6FAFB / 深色 #0E1416）。 */
+    val bgColor get() = if (darkMode) androidx.compose.ui.graphics.Color(0xFF0E1416)
+                        else androidx.compose.ui.graphics.Color(0xFFF6FAFB)
 
     /** 切换深色模式并持久化到配置（app_config.darkMode）。 */
     fun applyDarkMode(enabled: Boolean) {
@@ -58,6 +60,49 @@ class AppState(
 
     /** Selected left-tab index. */
     var selectedTab by mutableStateOf(0)
+
+    /**
+     * 顶栏全局搜索请求：写入后由 PLU 面板消费（填入搜索框）并置空，
+     * 避免把 PLU 面板的内部筛选状态提升到全局。
+     */
+    var pluSearchRequest by mutableStateOf<String?>(null)
+
+    /** 顶栏搜索框文本（跨页面保留，与设计稿一致）。 */
+    var globalKeyword by mutableStateOf("")
+
+    /** 顶栏搜索输入：仅在商品档案页即时过滤，不改变当前页面。 */
+    fun onGlobalSearch(text: String) {
+        globalKeyword = text
+        if (selectedTab == 1) pluSearchRequest = text
+    }
+
+    /** 顶栏搜索回车：跳转到商品档案并过滤。 */
+    fun submitGlobalSearch(text: String) {
+        globalKeyword = text
+        pluSearchRequest = text
+        selectedTab = 1
+    }
+
+    // ---- 下发任务与日志（总览 / 下发任务 / 调试终端 共享） ----
+
+    /** 下发任务队列（内存态，随会话推进）。 */
+    val deployTasks = androidx.compose.runtime.mutableStateListOf<DeployTask>()
+
+    /** 下发明细日志。 */
+    val deployLogs = androidx.compose.runtime.mutableStateListOf<DeployLogLine>()
+
+    /** 最近一次下发完成时间（状态栏展示）。 */
+    var lastSyncText by mutableStateOf("-")
+
+    fun addDeployLog(text: String, tone: DeployLogTone = DeployLogTone.Info) {
+        deployLogs.add(DeployLogLine(java.time.LocalTime.now(), text, tone))
+        if (deployLogs.size > 500) deployLogs.removeAt(0)
+    }
+
+    fun upsertDeployTask(task: DeployTask) {
+        val idx = deployTasks.indexOfFirst { it.id == task.id }
+        if (idx >= 0) deployTasks[idx] = task else deployTasks.add(0, task)
+    }
 
     /** Live runtime status per device id (observable map), refreshed by the heartbeat poller. */
     val deviceRuntimes = mutableStateMapOf<Long, DeviceRuntime>()
