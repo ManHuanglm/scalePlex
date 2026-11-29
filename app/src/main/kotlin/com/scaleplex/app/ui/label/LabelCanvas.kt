@@ -1,7 +1,8 @@
 package com.scaleplex.app.ui.label
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -15,10 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.Canvas
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Surface
-import androidx.compose.material.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,22 +29,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.scaleplex.core.i18n.tr
 import com.scaleplex.core.model.LabelElement
 import com.scaleplex.core.model.LabelElementKind
 import com.scaleplex.core.model.LabelTemplate
-import com.scaleplex.core.i18n.tr
 
 /** 网格间距：5mm。 */
 private const val GRID_STEP_MM = 5
@@ -74,25 +74,27 @@ fun LabelCanvas(
     modifier: Modifier = Modifier,
     oneToOne: Boolean = false,
     preview: Boolean = false,
+    rulers: Boolean = true,
 ) {
     val focusRequester = remember { FocusRequester() }
     BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // Dialog 首帧可能以 0 尺寸测量，pxPerMm 必须收敛为正数，否则 .size(负数) 触发约束崩溃
         val pxPerMm = if (oneToOne) 8f else {
+            val reserve = if (rulers) 20f else 0f
             val fit = minOf(
-                (maxWidth.value - 20f) / template.widthMm.coerceAtLeast(1),
-                (maxHeight.value - 20f) / template.heightMm.coerceAtLeast(1),
+                (maxWidth.value - reserve) / template.widthMm.coerceAtLeast(1),
+                (maxHeight.value - reserve) / template.heightMm.coerceAtLeast(1),
             )
             fit.coerceAtLeast(1f)
         }
         val paperWidth = (template.widthMm * pxPerMm).dp.coerceAtLeast(1.dp)
         val paperHeight = (template.heightMm * pxPerMm).dp.coerceAtLeast(1.dp)
         Column(horizontalAlignment = Alignment.Start) {
-            if (!preview) {
+            if (!preview && rulers) {
                 TopRuler(template.widthMm, pxPerMm)
             }
             Row {
-                if (!preview) {
+                if (!preview && rulers) {
                     LeftRuler(template.heightMm, pxPerMm)
                 }
                 Surface(
@@ -257,7 +259,7 @@ private fun ElementView(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
-                color = if (interactive) MaterialTheme.colors.onSurface else Color.Black,
+                color = if (interactive) MaterialTheme.colorScheme.onSurface else Color.Black,
             )
         }
     }

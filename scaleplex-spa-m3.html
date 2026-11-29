@@ -1,0 +1,1925 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ScalePlex｜秤聚 · 条码标签秤管理平台</title>
+<style>
+/* =====================================================================
+ * Material Design 3 · 设计令牌（源色 #167799 派生色板）
+ * ===================================================================== */
+:root {
+  color-scheme: light;
+
+  /* Primary */
+  --m3-primary: #00687A;
+  --m3-on-primary: #FFFFFF;
+  --m3-primary-container: #A9EDFF;
+  --m3-on-primary-container: #001F26;
+  /* Secondary */
+  --m3-secondary: #4B6268;
+  --m3-on-secondary: #FFFFFF;
+  --m3-secondary-container: #CEE7EE;
+  --m3-on-secondary-container: #062930;
+  /* Tertiary */
+  --m3-tertiary: #4C6355;
+  --m3-on-tertiary: #FFFFFF;
+  --m3-tertiary-container: #CEE9D6;
+  --m3-on-tertiary-container: #092016;
+  /* Error */
+  --m3-error: #BA1A1A;
+  --m3-on-error: #FFFFFF;
+  --m3-error-container: #FFDAD6;
+  --m3-on-error-container: #410002;
+  /* Surface */
+  --m3-surface: #F6FAFB;
+  --m3-on-surface: #171C1E;
+  --m3-surface-variant: #DBE4E7;
+  --m3-on-surface-variant: #3F484B;
+  --m3-outline: #6F797C;
+  --m3-outline-variant: #BEC8CB;
+  --m3-surface-lowest: #FFFFFF;
+  --m3-surface-low: #EFF4F6;
+  --m3-surface-c: #E9EFF1;
+  --m3-surface-c-high: #E3E9EB;
+  --m3-surface-c-highest: #DDE4E6;
+  --m3-inverse-surface: #2C3133;
+  --m3-inverse-on-surface: #EDF1F3;
+  /* 业务语义色（M3 无 success / warn，按同色板扩展） */
+  --m3-success: #2C6B45;
+  --m3-on-success: #FFFFFF;
+  --m3-success-container: #BFEBCF;
+  --m3-on-success-container: #08341C;
+  --m3-warn: #785900;
+  --m3-on-warn: #FFFFFF;
+  --m3-warn-container: #FFE0A3;
+  --m3-on-warn-container: #4A3600;
+
+  --radius-xs: 4px;
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 16px;
+  --radius-xl: 28px;
+  --elev-1: 0 1px 2px rgba(0,0,0,.10), 0 1px 3px 1px rgba(0,0,0,.06);
+  --elev-2: 0 1px 2px rgba(0,0,0,.10), 0 2px 6px 2px rgba(0,0,0,.08);
+  --elev-3: 0 4px 8px 3px rgba(0,0,0,.09), 0 1px 3px rgba(0,0,0,.12);
+}
+
+body.dark {
+  color-scheme: dark;
+
+  --m3-primary: #86D2E5;
+  --m3-on-primary: #003640;
+  --m3-primary-container: #004E5C;
+  --m3-on-primary-container: #A9EDFF;
+
+  --m3-secondary: #B2CBD2;
+  --m3-on-secondary: #1D3439;
+  --m3-secondary-container: #334A50;
+  --m3-on-secondary-container: #CEE7EE;
+
+  --m3-tertiary: #B2CDB8;
+  --m3-on-tertiary: #1E3527;
+  --m3-tertiary-container: #354C3D;
+  --m3-on-tertiary-container: #CEE9D6;
+
+  --m3-error: #FFB4AB;
+  --m3-on-error: #690005;
+  --m3-error-container: #93000A;
+  --m3-on-error-container: #FFDAD6;
+
+  --m3-surface: #0E1416;
+  --m3-on-surface: #DDE4E6;
+  --m3-surface-variant: #3F484B;
+  --m3-on-surface-variant: #BFC8CB;
+  --m3-outline: #899396;
+  --m3-outline-variant: #3F484B;
+  --m3-surface-lowest: #090F11;
+  --m3-surface-low: #161D1F;
+  --m3-surface-c: #1A2123;
+  --m3-surface-c-high: #252C2E;
+  --m3-surface-c-highest: #2F3638;
+  --m3-inverse-surface: #DDE4E6;
+  --m3-inverse-on-surface: #2C3133;
+
+  --m3-success: #8FD8AE;
+  --m3-on-success: #00391C;
+  --m3-success-container: #1C4B2F;
+  --m3-on-success-container: #A6E7BA;
+  --m3-warn: #F3C24C;
+  --m3-on-warn: #3A2A00;
+  --m3-warn-container: #4E3B00;
+  --m3-on-warn-container: #FFDF9E;
+
+  --elev-1: 0 1px 2px rgba(0,0,0,.30), 0 1px 3px 1px rgba(0,0,0,.20);
+  --elev-2: 0 1px 2px rgba(0,0,0,.30), 0 2px 6px 2px rgba(0,0,0,.22);
+  --elev-3: 0 4px 8px 3px rgba(0,0,0,.25), 0 1px 3px rgba(0,0,0,.35);
+}
+
+/* ============ 基础 ============ */
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: "Roboto", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  font-size: 14px; line-height: 1.45; letter-spacing: .25px;
+  background: var(--m3-surface); color: var(--m3-on-surface);
+  display: flex; flex-direction: column; overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+h2, h3, h4, p { margin: 0; }
+h3 { font-size: 15px; font-weight: 500; letter-spacing: .15px; }
+h4 { font-size: 12px; font-weight: 500; letter-spacing: .5px; color: var(--m3-on-surface-variant); }
+code, .mono, .log-area {
+  font-family: "Roboto Mono", "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+}
+.muted { color: var(--m3-on-surface-variant); }
+::selection { background: var(--m3-primary-container); color: var(--m3-on-primary-container); }
+
+:where(button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--m3-primary);
+  outline-offset: 2px;
+}
+
+/* 滚动条：M3 细轨 */
+* { scrollbar-width: thin; scrollbar-color: var(--m3-outline-variant) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: var(--m3-outline-variant); border-radius: 8px; }
+*::-webkit-scrollbar-thumb:hover { background: var(--m3-outline); }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* =====================================================================
+ * 顶部 App Bar（M3 small top app bar）
+ * ===================================================================== */
+header.app-bar {
+  display: flex; align-items: center; gap: 16px;
+  height: 64px; padding: 0 16px; flex-shrink: 0;
+  background: var(--m3-surface-low);
+  border-bottom: 1px solid var(--m3-outline-variant);
+}
+.logo { display: flex; align-items: center; gap: 12px; }
+.logo-icon {
+  width: 40px; height: 40px; border-radius: var(--radius-m);
+  background: var(--m3-primary); color: var(--m3-on-primary);
+  display: grid; place-items: center;
+  font-weight: 600; font-size: 13px; letter-spacing: .5px;
+}
+.logo-title { font-size: 15px; font-weight: 600; letter-spacing: .15px; line-height: 1.25; }
+.logo-sub { font-size: 12px; letter-spacing: .4px; color: var(--m3-on-surface-variant); }
+
+.top-actions { display: flex; gap: 8px; align-items: center; margin-left: auto; }
+
+/* M3 Search bar */
+.search-wrap { position: relative; display: flex; align-items: center; }
+.search-wrap .search-ico {
+  position: absolute; left: 14px; width: 20px; height: 20px;
+  color: var(--m3-on-surface-variant); pointer-events: none; display: grid; place-items: center;
+}
+.search {
+  width: 280px; height: 48px; padding: 0 16px 0 44px;
+  border-radius: 24px; border: 1px solid transparent;
+  background: var(--m3-surface-c-high); color: var(--m3-on-surface);
+  font-size: 14px; letter-spacing: .25px; font-family: inherit;
+  transition: background-color .15s, border-color .15s, box-shadow .15s;
+}
+.search::placeholder { color: var(--m3-on-surface-variant); }
+.search:hover { background: var(--m3-surface-c-highest); }
+.search:focus {
+  outline: none; background: var(--m3-surface-lowest);
+  border-color: var(--m3-primary);
+  box-shadow: 0 0 0 1px var(--m3-primary);
+}
+
+/* =====================================================================
+ * 按钮体系（M3 common button）
+ * ===================================================================== */
+.btn {
+  position: relative; overflow: hidden;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 40px; padding: 0 20px; border: 1px solid transparent;
+  border-radius: 20px; cursor: pointer;
+  font-family: inherit; font-size: 14px; font-weight: 500; letter-spacing: .1px;
+  background: transparent; color: var(--m3-primary);
+  transition: background-color .15s, border-color .15s, color .15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn:hover { background: color-mix(in srgb, var(--m3-primary) 8%, transparent); }
+
+/* Outlined（默认次级操作） */
+.btn:not(.btn-primary):not(.btn-success):not(.btn-warn):not(.btn-danger):not(.btn-ghost) {
+  color: var(--m3-on-surface); border-color: var(--m3-outline);
+}
+.btn:not(.btn-primary):not(.btn-success):not(.btn-warn):not(.btn-danger):not(.btn-ghost):hover {
+  background: color-mix(in srgb, var(--m3-on-surface) 8%, transparent);
+}
+
+.btn-primary { background: var(--m3-primary); color: var(--m3-on-primary); }
+.btn-primary:hover { background: color-mix(in srgb, var(--m3-on-primary) 12%, var(--m3-primary)); }
+
+.btn-success { background: var(--m3-success); color: var(--m3-on-success); }
+.btn-success:hover { background: color-mix(in srgb, var(--m3-on-success) 12%, var(--m3-success)); }
+
+.btn-warn { background: var(--m3-warn-container); color: var(--m3-on-warn-container); }
+.btn-warn:hover { background: color-mix(in srgb, var(--m3-on-warn-container) 10%, var(--m3-warn-container)); }
+
+.btn-danger { background: var(--m3-error); color: var(--m3-on-error); }
+.btn-danger:hover { background: color-mix(in srgb, var(--m3-on-error) 12%, var(--m3-error)); }
+
+.btn-ghost { background: transparent; color: var(--m3-primary); border-color: transparent; }
+.btn-ghost:hover { background: color-mix(in srgb, var(--m3-primary) 8%, transparent); }
+
+.btn:disabled { opacity: .38; cursor: not-allowed; background: transparent; color: var(--m3-on-surface); border-color: transparent; }
+.btn-primary:disabled { background: color-mix(in srgb, var(--m3-on-surface) 12%, transparent); color: var(--m3-on-surface); }
+
+/* Text button（表格内） */
+.btn-sm {
+  height: 32px; padding: 0 12px; border-radius: 16px;
+  font-size: 13px; border-color: transparent; color: var(--m3-primary); background: transparent;
+}
+.btn-sm:hover { background: color-mix(in srgb, var(--m3-primary) 10%, transparent); }
+.btn-sm.btn-danger { background: transparent; color: var(--m3-error); border-color: transparent; }
+.btn-sm.btn-danger:hover { background: color-mix(in srgb, var(--m3-error) 10%, transparent); }
+.btn-sm.btn-primary { background: var(--m3-primary); color: var(--m3-on-primary); }
+
+/* Icon button */
+.icon-btn {
+  position: relative; overflow: hidden;
+  width: 40px; height: 40px; border-radius: 20px; border: none;
+  background: transparent; color: var(--m3-on-surface-variant);
+  display: grid; place-items: center; cursor: pointer;
+  transition: background-color .15s;
+}
+.icon-btn:hover { background: color-mix(in srgb, var(--m3-on-surface) 8%, transparent); }
+.icon-btn svg { width: 22px; height: 22px; }
+
+/* Ripple */
+.ripple {
+  position: absolute; border-radius: 50%; pointer-events: none;
+  transform: scale(0); opacity: .22; background: currentColor;
+  animation: ripple-in .5s ease-out forwards;
+}
+@keyframes ripple-in { to { transform: scale(1); opacity: 0; } }
+
+/* =====================================================================
+ * 布局骨架
+ * ===================================================================== */
+.shell { display: flex; flex: 1; min-height: 0; }
+
+/* 侧边导航 = M3 Navigation drawer（标准抽屉） */
+aside {
+  width: 208px; flex-shrink: 0; padding: 12px 0;
+  background: var(--m3-surface-low);
+  border-right: 1px solid var(--m3-outline-variant);
+  display: flex; flex-direction: column; gap: 2px; overflow: auto;
+}
+.nav-item {
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 12px;
+  height: 48px; margin: 0 12px; padding: 0 16px;
+  border-radius: 24px; cursor: pointer;
+  font-size: 14px; font-weight: 500; letter-spacing: .1px;
+  color: var(--m3-on-surface-variant);
+  transition: background-color .15s, color .15s;
+  user-select: none;
+}
+.nav-item:hover { background: color-mix(in srgb, var(--m3-on-surface) 8%, transparent); }
+.nav-item.active { background: var(--m3-primary-container); color: var(--m3-on-primary-container); }
+.nav-ico { width: 24px; height: 24px; display: grid; place-items: center; flex: 0 0 auto; }
+.nav-ico svg { width: 22px; height: 22px; }
+
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.view { display: none; flex: 1; min-height: 0; overflow: auto; padding: 20px 20px 24px; }
+.view.active { display: flex; flex-direction: column; }
+
+/* =====================================================================
+ * 卡片
+ * ===================================================================== */
+.card {
+  background: var(--m3-surface-lowest);
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: var(--radius-m);
+  padding: 16px;
+}
+.row { display: flex; gap: 12px; }
+.grow { flex: 1; min-width: 0; }
+
+/* =====================================================================
+ * 数据表（M3 data table）
+ * ===================================================================== */
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  font-size: 13.5px; letter-spacing: .15px;
+}
+thead th {
+  position: sticky; top: 0; z-index: 1;
+  height: 48px; padding: 0 12px; text-align: left;
+  background: var(--m3-surface-low);
+  color: var(--m3-on-surface-variant);
+  font-size: 12px; font-weight: 500; letter-spacing: .5px;
+  border-bottom: 1px solid var(--m3-outline-variant);
+  white-space: nowrap;
+}
+tbody td {
+  height: 52px; padding: 8px 12px; white-space: nowrap;
+  border-bottom: 1px solid var(--m3-outline-variant);
+  vertical-align: middle;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr { transition: background-color .12s; }
+tbody tr:hover { background: var(--m3-surface-low); }
+tbody td:last-child { white-space: nowrap; }
+.content-col thead th:first-child { border-top-left-radius: 11px; }
+.content-col thead th:last-child { border-top-right-radius: 11px; }
+.content-col thead th:first-child, .content-col tbody td:first-child { padding-left: 16px; }
+.content-col thead th:last-child, .content-col tbody td:last-child { padding-right: 16px; }
+
+/* 复选（M3 checkbox） */
+table input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none;
+  width: 18px; height: 18px; margin: 0; padding: 0;
+  border: 2px solid var(--m3-on-surface-variant); border-radius: 2px;
+  background: transparent; cursor: pointer; position: relative;
+  display: block; transition: background-color .12s, border-color .12s;
+}
+table input[type="checkbox"]:hover { border-color: var(--m3-on-surface); }
+table input[type="checkbox"]:checked {
+  background: var(--m3-primary); border-color: var(--m3-primary);
+}
+table input[type="checkbox"]:checked::after {
+  content: ""; position: absolute; inset: 0;
+  background: var(--m3-on-primary);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.55 17.6 4.4 12.45l1.4-1.4 3.75 3.75 8.65-8.65 1.4 1.4z'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.55 17.6 4.4 12.45l1.4-1.4 3.75 3.75 8.65-8.65 1.4 1.4z'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
+}
+
+/* 状态胶囊 */
+.chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 26px; padding: 0 10px; border-radius: var(--radius-s);
+  font-size: 12px; font-weight: 500; letter-spacing: .3px; white-space: nowrap;
+}
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
+.chip-success { background: var(--m3-success-container); color: var(--m3-on-success-container); }
+.chip-warn { background: var(--m3-warn-container); color: var(--m3-on-warn-container); }
+.chip-danger { background: var(--m3-error-container); color: var(--m3-on-error-container); }
+.chip-neutral { background: var(--m3-surface-c-high); color: var(--m3-on-surface-variant); }
+
+/* 日志行语义色 */
+.tag-success { color: var(--m3-success); }
+.tag-warn { color: var(--m3-warn); }
+.tag-danger { color: var(--m3-error); }
+.tag-send { color: var(--m3-primary); }
+
+/* =====================================================================
+ * 总览
+ * ===================================================================== */
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+.stat-card {
+  background: var(--m3-surface-low);
+  border-radius: var(--radius-m);
+  padding: 18px 20px; display: flex; flex-direction: column; gap: 6px;
+}
+.stat-title { font-size: 12px; font-weight: 500; letter-spacing: .5px; color: var(--m3-on-surface-variant); }
+.stat-value { display: flex; align-items: baseline; gap: 10px; font-size: 30px; font-weight: 400; letter-spacing: 0; line-height: 1.15; }
+.stat-dot {
+  width: 10px; height: 10px; border-radius: 50%; align-self: center;
+  background: var(--m3-success); flex: 0 0 auto;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--m3-success) 18%, transparent);
+}
+.stat-total { font-size: 16px; color: var(--m3-on-surface-variant); letter-spacing: .2px; }
+
+.dashboard-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; align-items: start; }
+.device-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.device-chip {
+  width: 28px; height: 28px; border-radius: var(--radius-s);
+  background: var(--m3-surface-c-high); cursor: default;
+  transition: transform .12s;
+}
+.device-chip:hover { transform: scale(1.08); }
+.chip-online { background: var(--m3-success); }
+.chip-offline { background: var(--m3-outline-variant); }
+.chip-err { background: var(--m3-warn); }
+
+/* =====================================================================
+ * 三栏 / 侧栏
+ * ===================================================================== */
+.three-col { display: flex; flex: 1; min-height: 0; gap: 16px; }
+.side-col {
+  width: 196px; flex-shrink: 0; overflow: auto;
+  background: var(--m3-surface-lowest);
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: var(--radius-m); padding: 16px;
+}
+.side-col h4 { margin-bottom: 10px; }
+.side-list { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.side-list div {
+  cursor: pointer; padding: 9px 12px; border-radius: 20px;
+  color: var(--m3-on-surface); transition: background-color .12s;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.side-list div:hover { background: color-mix(in srgb, var(--m3-on-surface) 8%, transparent); }
+.side-list div.sel {
+  background: var(--m3-secondary-container); color: var(--m3-on-secondary-container);
+  font-weight: 500;
+}
+.content-col {
+  flex: 1; min-width: 0; overflow: auto;
+  background: var(--m3-surface-lowest);
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: var(--radius-m);
+}
+.preview-col {
+  width: 280px; flex-shrink: 0; overflow: auto;
+  background: var(--m3-surface-lowest);
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: var(--radius-m); padding: 16px;
+}
+
+/* 标签实物预览 */
+.label-mock {
+  background: #FFFFFF; color: #111;
+  padding: 12px; width: 180px; border-radius: 6px; margin: 12px 0;
+  box-shadow: var(--elev-1); border: 1px solid #ddd;
+  font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+}
+.label-mock .name { font-weight: 700; font-size: 13px; }
+.label-mock .price { font-size: 22px; color: #C00000; margin: 4px 0; font-weight: 700; letter-spacing: 0; }
+.label-mock .meta { font-size: 11px; margin-top: 6px; color: #333; }
+.barcode {
+  height: 26px; margin-top: 6px;
+  background: repeating-linear-gradient(90deg, #111 0 2px, #fff 2px 4px, #111 4px 5px, #fff 5px 8px, #111 8px 11px, #fff 11px 13px);
+}
+
+/* =====================================================================
+ * 标签模板编辑器
+ * ===================================================================== */
+.editor-cols { display: flex; flex: 1; min-height: 0; gap: 16px; }
+.tool-left {
+  width: 196px; flex-shrink: 0; overflow: auto;
+  background: var(--m3-surface-lowest);
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: var(--radius-m); padding: 16px;
+}
+.canvas-wrap {
+  flex: 1; min-width: 0; display: grid; place-items: center; padding: 24px;
+  border-radius: var(--radius-m); border: 1px solid var(--m3-outline-variant);
+  background-color: var(--m3-surface-c);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--m3-outline-variant) 60%, transparent) 1px, transparent 1.5px);
+  background-size: 22px 22px;
+}
+.prop-right {
+  width: 280px; flex-shrink: 0; overflow: auto;
+  background: var(--m3-surface-lowest);
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: var(--radius-m); padding: 16px;
+}
+.label-canvas {
+  background: #FFFFFF; color: #000; position: relative;
+  border-radius: 3px; box-shadow: var(--elev-2);
+  outline: 1px solid #00000022;
+}
+.canvas-el {
+  position: absolute; border: 1px dashed transparent; padding: 2px 4px;
+  cursor: move; font-size: 13px; white-space: nowrap; border-radius: 2px;
+  color: #000;
+}
+.canvas-el.selected {
+  border: 1px solid #0B57D0; background: rgba(11,87,208,.08);
+  box-shadow: 0 0 0 2px rgba(11,87,208,.15);
+}
+
+/* =====================================================================
+ * 表单控件（M3 outlined field / switch）
+ * ===================================================================== */
+.form-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin: 12px 0; font-size: 13.5px;
+}
+.form-row > label { color: var(--m3-on-surface-variant); font-size: 13px; letter-spacing: .3px; }
+.field-input { width: 100%; }
+
+input[type="text"], input[type="number"], input[type="date"], select {
+  height: 40px; padding: 0 12px;
+  background: transparent; color: var(--m3-on-surface);
+  border: 1px solid var(--m3-outline); border-radius: var(--radius-xs);
+  font-family: inherit; font-size: 13.5px; letter-spacing: .2px;
+  transition: border-color .15s, box-shadow .15s, background-color .15s;
+}
+input[type="text"]:hover, input[type="number"]:hover, input[type="date"]:hover, select:hover {
+  border-color: var(--m3-on-surface);
+}
+input[type="text"]:focus, input[type="number"]:focus, input[type="date"]:focus, select:focus {
+  outline: none; border-color: var(--m3-primary); box-shadow: inset 0 0 0 1px var(--m3-primary);
+}
+input:disabled, select:disabled {
+  color: color-mix(in srgb, var(--m3-on-surface) 38%, transparent);
+  border-color: color-mix(in srgb, var(--m3-on-surface) 20%, transparent);
+}
+select {
+  padding-right: 32px; cursor: pointer;
+  background-image: none; appearance: auto;
+}
+
+/* M3 Switch（用于开关类复选） */
+.switch { display: inline-flex; align-items: center; gap: 10px; font-size: 13.5px; cursor: pointer; color: var(--m3-on-surface-variant); }
+.switch input[type="checkbox"],
+.settings-card .form-row > input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none;
+  position: relative; flex: 0 0 auto;
+  width: 52px; height: 32px; margin: 0;
+  border: 2px solid var(--m3-outline); border-radius: 16px;
+  background: var(--m3-surface-c-highest); cursor: pointer;
+  transition: background-color .2s, border-color .2s;
+}
+.switch input[type="checkbox"]::before,
+.settings-card .form-row > input[type="checkbox"]::before {
+  content: ""; position: absolute; top: 50%; left: 4px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: var(--m3-outline);
+  transform: translateY(-50%);
+  transition: left .2s, width .2s, height .2s, background-color .2s;
+}
+.switch input[type="checkbox"]:checked,
+.settings-card .form-row > input[type="checkbox"]:checked {
+  background: var(--m3-primary); border-color: var(--m3-primary);
+}
+.switch input[type="checkbox"]:checked::before,
+.settings-card .form-row > input[type="checkbox"]:checked::before {
+  left: 22px; width: 24px; height: 24px; background: var(--m3-on-primary);
+}
+
+/* =====================================================================
+ * 下发任务
+ * ===================================================================== */
+.progress-bar {
+  height: 6px; background: var(--m3-surface-variant);
+  border-radius: 3px; overflow: hidden; min-width: 100px; display: inline-block;
+  vertical-align: middle; margin-right: 10px;
+}
+.progress-val { display: block; height: 100%; background: var(--m3-primary); border-radius: 3px; transition: width .3s; }
+
+.right-log {
+  width: 340px; flex-shrink: 0; padding: 16px;
+  display: flex; flex-direction: column;
+  background: var(--m3-surface-lowest);
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: var(--radius-m);
+}
+.log-area {
+  flex: 1; overflow: auto; padding: 12px;
+  background: var(--m3-surface-low);
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: var(--radius-s);
+  font-size: 12px; line-height: 1.85; letter-spacing: .1px;
+  color: var(--m3-on-surface);
+}
+.log-area > div { padding: 1px 0; word-break: break-all; }
+
+/* =====================================================================
+ * 调试终端
+ * ===================================================================== */
+.console-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 12px; }
+.console-controls {
+  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  padding: 12px 16px; font-size: 13.5px;
+  background: var(--m3-surface-lowest);
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: var(--radius-m);
+}
+.send-bar { display: flex; gap: 8px; }
+.send-bar input { flex: 1; height: 48px; border-radius: var(--radius-s); }
+.send-bar .btn { height: 48px; border-radius: 24px; padding: 0 24px; }
+
+/* =====================================================================
+ * 设置
+ * ===================================================================== */
+.settings-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start;
+}
+.settings-card h3 {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 14px; font-weight: 500; margin-bottom: 4px;
+}
+.settings-card h3 .sec-ico { width: 20px; height: 20px; color: var(--m3-primary); display: grid; place-items: center; }
+.settings-card h3 .sec-ico svg { width: 20px; height: 20px; }
+.settings-card .form-row {
+  border-bottom: 1px solid var(--m3-outline-variant);
+  padding: 12px 0; margin: 0;
+}
+.settings-card .form-row > label { flex: 0 0 auto; white-space: nowrap; }
+.settings-card .form-row > input.field-input { flex: 1 1 auto; min-width: 0; }
+.settings-card .form-row:last-of-type { border-bottom: none; }
+.about-block { font-size: 13px; line-height: 2.1; letter-spacing: .2px; }
+.about-block b { display: inline-block; width: 92px; color: var(--m3-on-surface-variant); font-weight: 500; }
+
+/* =====================================================================
+ * 状态栏
+ * ===================================================================== */
+footer {
+  display: flex; align-items: center; gap: 24px; flex-shrink: 0;
+  height: 40px; padding: 0 20px;
+  font-size: 12px; letter-spacing: .4px;
+  color: var(--m3-on-surface-variant);
+  background: var(--m3-surface-low);
+  border-top: 1px solid var(--m3-outline-variant);
+}
+footer b { font-weight: 600; }
+
+/* =====================================================================
+ * 工具条 / 标题
+ * ===================================================================== */
+.toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+.toolbar .spacer, .spacer { flex: 1; }
+h2.page-title { font-size: 16px; font-weight: 500; letter-spacing: .15px; margin-bottom: 12px; }
+.empty-hint { color: var(--m3-on-surface-variant); font-size: 13px; padding: 20px 0; text-align: center; letter-spacing: .2px; }
+
+/* =====================================================================
+ * Snackbar / Dialog
+ * ===================================================================== */
+#toast.snackbar {
+  position: fixed; left: 24px; bottom: 64px; z-index: 9999;
+  min-width: 300px; max-width: 460px; padding: 14px 16px;
+  border-radius: var(--radius-s);
+  background: var(--m3-inverse-surface); color: var(--m3-inverse-on-surface);
+  font-size: 14px; letter-spacing: .25px;
+  box-shadow: var(--elev-3);
+  opacity: 0; transform: translateY(14px); pointer-events: none;
+  transition: opacity .2s ease, transform .2s ease;
+}
+#toast.snackbar.show { opacity: 1; transform: translateY(0); }
+
+.modal-mask {
+  position: fixed; inset: 0; z-index: 999;
+  display: none; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.32); backdrop-filter: blur(1.5px);
+}
+.modal {
+  width: 480px; max-width: calc(100vw - 48px); max-height: calc(100vh - 64px);
+  overflow: auto; padding: 24px;
+  background: var(--m3-surface-c-high);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--elev-3);
+  animation: dialog-in .2s ease-out;
+}
+@keyframes dialog-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+.modal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.modal-header h3 { font-size: 22px; font-weight: 400; letter-spacing: 0; line-height: 1.3; }
+.modal-body .form-row { flex-direction: column; align-items: stretch; gap: 6px; margin: 12px 0; }
+.modal-body .form-row > label { font-size: 12px; letter-spacing: .5px; }
+.modal-footer { margin-top: 24px; display: flex; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 1180px) {
+  .preview-col, .prop-right { width: 240px; }
+  .right-log { width: 300px; }
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 900px) {
+  aside { width: 76px; }
+  .nav-item span:not(.nav-ico) { display: none; }
+  .nav-item { justify-content: center; padding: 0; }
+  .search { width: 180px; }
+  .three-col { flex-direction: column; }
+  .side-col, .preview-col, .right-log, .tool-left, .prop-right { width: 100%; }
+}
+
+@media print {
+  header.app-bar, aside, footer, .toolbar, .send-bar, .right-log, .side-col, .preview-col { display: none !important; }
+  body { background: #fff; overflow: visible; display: block; }
+  .view { padding: 0; overflow: visible; display: none !important; }
+  .view.active { display: block !important; }
+  .content-col, .card { border: none; }
+  #toast, .modal-mask { display: none !important; }
+  thead th { background: #fff !important; }
+}
+</style>
+</head>
+<body>
+
+<div id="toast" class="snackbar" role="status" aria-live="polite"></div>
+
+<div class="modal-mask" id="modalMask">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-header">
+      <h3 id="modalTitle">弹窗</h3>
+      <button class="icon-btn" onclick="closeModal()" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg>
+      </button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+      <button class="btn btn-primary" id="modalConfirm">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 顶部 ===================== -->
+<header class="app-bar">
+  <div class="logo">
+    <div class="logo-icon">SP</div>
+    <div>
+      <div class="logo-title">秤聚 · ScalePlex</div>
+      <div class="logo-sub">统一条码标签秤管理平台</div>
+    </div>
+  </div>
+
+  <div class="top-actions">
+    <div class="search-wrap">
+      <span class="search-ico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="m15.8 15.8 3.8 3.8"/></svg>
+      </span>
+      <input class="search" id="globalSearch" placeholder="搜索商品 / 设备 / PLU" oninput="onGlobalSearch()">
+    </div>
+    <button class="icon-btn" onclick="toggleTheme()" title="切换主题" aria-label="切换主题">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+        <circle cx="12" cy="12" r="8"/>
+        <path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>
+      </svg>
+    </button>
+    <button class="btn btn-success" id="headerConnect" onclick="quickConnect()">连接</button>
+    <button class="btn btn-primary" onclick="switchView('deploy')">下发任务</button>
+  </div>
+</header>
+
+<div class="shell">
+
+  <!-- ===================== 侧边导航 ===================== -->
+  <aside id="sidebar">
+    <div class="nav-item active" data-view="dashboard" onclick="switchView('dashboard')">
+      <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.2 12 4l8 7.2"/><path d="M6.3 10v9.2h11.4V10"/><path d="M10.2 19.2v-4.3h3.6v4.3"/></svg></span>
+      <span>总览</span>
+    </div>
+    <div class="nav-item" data-view="goods" onclick="switchView('goods')">
+      <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.4 12 4l8 4.4v7.2L12 20l-8-4.4z"/><path d="M4 8.4 12 12.8l8-4.4M12 12.8V20"/></svg></span>
+      <span>商品档案</span>
+    </div>
+    <div class="nav-item" data-view="label" onclick="switchView('label')">
+      <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.6V5.6c0-.9.7-1.6 1.6-1.6h7c.4 0 .8.2 1.1.5l6.2 6.2c.6.6.6 1.6 0 2.2l-6 6c-.6.6-1.6.6-2.2 0l-6.2-6.2a1.6 1.6 0 0 1-.5-1.1Z"/><circle cx="8.6" cy="8.4" r="1.2"/></svg></span>
+      <span>标签模板</span>
+    </div>
+    <div class="nav-item" data-view="devices" onclick="switchView('devices')">
+      <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4" width="15" height="16" rx="2.4"/><circle cx="12" cy="9.6" r="2.2"/><path d="M8.6 16.6c.9-1.4 2-2.1 3.4-2.1s2.5.7 3.4 2.1"/></svg></span>
+      <span>设备管理</span>
+    </div>
+    <div class="nav-item" data-view="deploy" onclick="switchView('deploy')">
+      <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.6V4.8"/><path d="M8.3 8.5 12 4.8l3.7 3.7"/><path d="M4.8 15.2v3.4c0 .8.6 1.4 1.4 1.4h11.6c.8 0 1.4-.6 1.4-1.4v-3.4"/></svg></span>
+      <span>下发任务</span>
+    </div>
+    <div class="nav-item" data-view="console" onclick="switchView('console')">
+      <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="4.6" width="16.8" height="14.8" rx="2.6"/><path d="M7.6 9.6 10.4 12l-2.8 2.4"/><path d="M12.6 14.8h3.8"/></svg></span>
+      <span>调试终端</span>
+    </div>
+    <div class="nav-item" data-view="report" onclick="switchView('report')">
+      <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.4h16"/><path d="M7.4 19.4v-5.2"/><path d="M12 19.4V8.2"/><path d="M16.6 19.4v-8"/></svg></span>
+      <span>报表</span>
+    </div>
+    <div class="nav-item" data-view="settings" onclick="switchView('settings')">
+      <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 8.4h8.2"/><path d="M16.6 8.4h3"/><path d="M4.4 15.6h3.2"/><path d="M11.8 15.6h7.8"/><circle cx="14.6" cy="8.4" r="2.2"/><circle cx="9.6" cy="15.6" r="2.2"/></svg></span>
+      <span>设置</span>
+    </div>
+  </aside>
+
+  <div class="main">
+
+    <!-- ===================== 视图：总览 ===================== -->
+    <section class="view active" id="view-dashboard">
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="stat-title">在线设备</div>
+          <div class="stat-value">
+            <span class="stat-dot"></span>
+            <span id="statOnline">3</span>
+            <span class="stat-total">/ <span id="statDevTotal">8</span></span>
+          </div>
+        </div>
+        <div class="stat-card"><div class="stat-title">商品总数</div><div class="stat-value" id="statGoods">1286</div></div>
+        <div class="stat-card"><div class="stat-title">待同步任务</div><div class="stat-value" id="statTaskRun">1</div></div>
+        <div class="stat-card"><div class="stat-title">告警数量</div><div class="stat-value tag-warn" id="statAlert">1</div></div>
+      </div>
+      <div class="dashboard-grid">
+        <div class="card">
+          <h3>设备状态网格</h3>
+          <div class="device-grid" id="deviceGrid"></div>
+          <div class="empty-hint" style="text-align:left;margin-top:16px;padding:0;">绿 = 在线　灰 = 离线　橙 = 告警 / 待重试</div>
+        </div>
+        <div class="card">
+          <h3>最近同步记录</h3>
+          <table style="margin-top:8px;">
+            <thead><tr><th>时间</th><th>目标设备</th><th>商品数</th><th>状态</th></tr></thead>
+            <tbody id="dashboardRecent"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 视图：商品档案 ===================== -->
+    <section class="view" id="view-goods">
+      <div class="toolbar">
+        <button class="btn btn-success" onclick="importGoods()">导入 Excel</button>
+        <button class="btn" onclick="exportGoods()">导出 CSV</button>
+        <button class="btn btn-ghost" onclick="batchEditGoods()">批量编辑</button>
+        <span class="muted">选中 <span id="goodsSelCount">0</span> 条</span>
+        <span class="spacer"></span>
+        <button class="btn" onclick="openAddGoods()">新增商品</button>
+        <button class="btn btn-primary" onclick="deploySelectedGoods()">下发选中</button>
+      </div>
+      <div class="three-col">
+        <div class="side-col">
+          <h4>商品分类</h4>
+          <div class="side-list" id="goodsCatList"></div>
+          <button class="btn btn-ghost" style="width:100%;margin-top:12px;" onclick="openAddCat()">新增分类</button>
+        </div>
+        <div class="content-col">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:48px;"><input type="checkbox" id="goodsCheckAll" onchange="toggleAllGoods()"></th>
+                <th>PLU</th><th>商品名称</th><th>单价(kg)</th>
+                <th>分类</th><th>标签模板</th><th>同步状态</th><th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="goodsTbody"></tbody>
+          </table>
+        </div>
+        <div class="preview-col">
+          <h4>标签预览</h4>
+          <div class="label-mock" id="labelPreviewBox">
+            <div class="name" id="pvName">鲜切牛肉</div>
+            <div class="price" id="pvPrice">¥ 68.00 / kg</div>
+            <div class="meta" id="pvPlu">PLU: 10001</div>
+            <div class="barcode"></div>
+            <div class="meta" id="pvDate">2026-11-29</div>
+          </div>
+          <h4 style="margin-top:20px;">商品详情</h4>
+          <div class="muted" style="font-size:13px;line-height:1.9;margin-top:8px;" id="goodsDetailInfo">点击商品行查看详情</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 视图：标签模板 ===================== -->
+    <section class="view" id="view-label">
+      <div class="toolbar">
+        <button class="btn" onclick="newLabelTpl()">新建模板</button>
+        <button class="btn btn-success" onclick="saveLabelTpl()">保存模板</button>
+        <span class="spacer"></span>
+        <button class="btn btn-primary" onclick="applyLabelTpl()">应用到分类</button>
+      </div>
+      <div class="editor-cols">
+        <div class="tool-left">
+          <h4>组件库</h4>
+          <div class="side-list" id="labelLib" style="margin-top:8px;"></div>
+          <h4 style="margin-top:20px;">纸张规格</h4>
+          <select class="field-input" style="margin-top:8px;" id="paperSize" onchange="changePaper()">
+            <option value="40,30">40mm × 30mm</option>
+            <option value="58,40">58mm × 40mm</option>
+            <option value="60,40">60mm × 40mm</option>
+          </select>
+        </div>
+        <div class="canvas-wrap">
+          <div class="label-canvas" id="labelCanvas"></div>
+        </div>
+        <div class="prop-right">
+          <h4>选中元素属性</h4>
+          <div id="propForm" class="muted" style="margin-top:8px;font-size:13px;line-height:1.8;">点击画布内元素编辑，拖拽可移动位置</div>
+          <div style="margin-top:20px;border-top:1px solid var(--m3-outline-variant);padding-top:14px;">
+            <h4>模板绑定</h4>
+            <select id="labelBindCat" class="field-input" style="margin-top:8px;">
+              <option value="meat">生鲜肉类</option>
+              <option value="fruit">果蔬</option>
+              <option value="cook">熟食</option>
+              <option value="snack">零食</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 视图：设备管理 ===================== -->
+    <section class="view" id="view-devices">
+      <div class="toolbar">
+        <button class="btn" onclick="scanDevice()">自动扫描</button>
+        <button class="btn btn-success" onclick="openAddDevice()">添加设备</button>
+        <span class="spacer"></span>
+        <button class="btn btn-primary" onclick="batchPingDevice()">批量测试连通</button>
+      </div>
+      <div class="three-col">
+        <div class="side-col">
+          <h4>设备分组</h4>
+          <div class="side-list" id="deviceGroupList"></div>
+          <button class="btn btn-ghost" style="width:100%;margin-top:12px;" onclick="openAddDevGroup()">新增分组</button>
+        </div>
+        <div class="content-col">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:48px;"><input type="checkbox" id="devCheckAll" onchange="toggleAllDevice()"></th>
+                <th>设备名称</th><th>品牌型号</th><th>IP 地址</th><th>端口</th><th>状态</th><th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="deviceTbody"></tbody>
+          </table>
+        </div>
+        <div class="preview-col">
+          <h4>设备详情</h4>
+          <div class="muted" style="font-size:13px;line-height:1.9;margin-top:8px;" id="devDetailInfo">点击设备行查看</div>
+          <div id="devDetailBtns" style="margin-top:20px;display:none;flex-direction:column;gap:8px;">
+            <button class="btn btn-success" onclick="devSyncTime()">同步时间</button>
+            <button class="btn btn-warn" onclick="devClearPlu()">清空秤 PLU</button>
+            <button class="btn btn-danger" onclick="devReboot()">重启设备</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 视图：下发任务 ===================== -->
+    <section class="view" id="view-deploy">
+      <div class="toolbar">
+        <span class="muted">同步模式：</span>
+        <select id="syncMode"><option>增量同步</option><option>全量覆盖</option></select>
+        <label class="switch"><input type="checkbox" id="autoRetry" checked> 失败自动重试</label>
+        <span class="spacer"></span>
+        <button class="btn" onclick="openNewTask()">新建下发任务</button>
+        <button class="btn btn-warn" onclick="retryAllFailed()">重试失败项</button>
+        <button class="btn" onclick="exportTaskError()">导出错误清单</button>
+      </div>
+      <div class="three-col">
+        <div class="content-col">
+          <table>
+            <thead>
+              <tr><th>任务名称</th><th>目标设备组</th><th>商品数量</th><th>进度</th><th>状态</th><th>操作</th></tr>
+            </thead>
+            <tbody id="taskTbody"></tbody>
+          </table>
+        </div>
+        <div class="right-log">
+          <h4>任务明细日志</h4>
+          <div class="log-area" id="deployLog" style="margin-top:12px;"></div>
+          <button class="btn btn-ghost" style="width:100%;margin-top:12px;" onclick="clearLog('deployLog')">清空日志</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 视图：调试终端 ===================== -->
+    <section class="view" id="view-console">
+      <div class="console-wrap">
+        <div class="console-controls">
+          <select id="consoleDevSel" style="min-width:240px;"></select>
+          <button class="btn btn-success" id="btnConnect" onclick="consoleConnect()">连接</button>
+          <button class="btn btn-ghost" id="btnDisconnect" onclick="consoleDisconnect()" disabled>断开</button>
+          <label class="switch"><input type="checkbox" id="hexMode"> HEX 模式</label>
+          <label class="switch"><input type="checkbox" id="consoleTs" checked> 时间戳</label>
+          <span class="spacer"></span>
+          <button class="btn btn-warn" onclick="clearLog('consoleLog')">清空日志</button>
+          <button class="btn" onclick="saveConsoleLog()">保存日志</button>
+        </div>
+        <div class="log-area" id="consoleLog"></div>
+        <div class="send-bar">
+          <input type="text" id="consoleInput" placeholder="输入原始指令 / HEX 报文，回车发送" onkeydown="if(event.key==='Enter')sendConsole()">
+          <button class="btn btn-success" onclick="sendConsole()">发送</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 视图：报表 ===================== -->
+    <section class="view" id="view-report">
+      <div class="toolbar">
+        <span class="muted">报表类型：</span>
+        <select id="reportType" onchange="queryReport()">
+          <option value="all">全部记录</option>
+          <option value="sync">同步历史记录</option>
+          <option value="goodsLog">商品变更记录</option>
+          <option value="alert">设备告警日志</option>
+          <option value="stock">盘点清单</option>
+        </select>
+        <span class="muted">时间范围：</span>
+        <input type="date" id="reportStart"> <span class="muted">~</span> <input type="date" id="reportEnd">
+        <button class="btn btn-primary" onclick="queryReport()">查询</button>
+        <span class="spacer"></span>
+        <button class="btn" onclick="exportReport('excel')">导出 Excel</button>
+        <button class="btn" onclick="exportReport('pdf')">导出 PDF</button>
+        <button class="btn" onclick="printReport()">打印</button>
+      </div>
+      <div class="content-col">
+        <table>
+          <thead>
+            <tr><th>时间</th><th>任务名称</th><th>目标设备</th><th>商品总数</th><th>成功</th><th>失败</th><th>操作人</th><th>状态</th></tr>
+          </thead>
+          <tbody id="reportTbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================== 视图：设置 ===================== -->
+    <section class="view" id="view-settings">
+      <div class="settings-grid">
+        <div class="card settings-card">
+          <h3><span class="sec-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M4.4 9.6h15.2M4.4 14.4h15.2"/><path d="M12 4c2 2.2 3 5 3 8s-1 5.8-3 8c-2-2.2-3-5-3-8s1-5.8 3-8Z"/></svg></span>通用</h3>
+          <div class="form-row"><label>界面语言</label>
+            <select id="cfgLang"><option value="zh-CN">简体中文 (zh-CN)</option><option value="en-US">English (en-US)</option></select>
+          </div>
+          <div class="form-row"><label>主题模式</label>
+            <select id="cfgTheme" onchange="setTheme(this.value)">
+              <option value="dark">深色</option><option value="light">浅色</option>
+            </select>
+          </div>
+          <div class="form-row"><label>启动时自动连接设备</label><input type="checkbox" id="cfgAutoConnect" checked></div>
+          <div class="form-row"><label>操作前二次确认</label><input type="checkbox" id="cfgConfirm" checked></div>
+        </div>
+
+        <div class="card settings-card">
+          <h3><span class="sec-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6.4 6.4a7.9 7.9 0 0 0 0 11.2"/><path d="M17.6 17.6a7.9 7.9 0 0 0 0-11.2"/><path d="M9.4 9.4a3.7 3.7 0 0 0 0 5.2"/><path d="M14.6 14.6a3.7 3.7 0 0 0 0-5.2"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></span>通信参数</h3>
+          <div class="form-row"><label>超时时间 (ms)</label><input type="number" id="cfgTimeout" value="2000" style="width:120px"></div>
+          <div class="form-row"><label>失败重试次数</label><input type="number" id="cfgRetry" value="3" style="width:120px"></div>
+          <div class="form-row"><label>心跳间隔 (s)</label><input type="number" id="cfgHeartbeat" value="15" style="width:120px"></div>
+          <div class="form-row"><label>报文编码</label>
+            <select id="cfgEncoding"><option>GBK</option><option>UTF-8</option><option>ASCII</option></select>
+          </div>
+        </div>
+
+        <div class="card settings-card">
+          <h3><span class="sec-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><ellipse cx="12" cy="6.6" rx="6.6" ry="2.6"/><path d="M5.4 6.6v10.8c0 1.4 3 2.6 6.6 2.6s6.6-1.2 6.6-2.6V6.6"/><path d="M5.4 12c0 1.4 3 2.6 6.6 2.6s6.6-1.2 6.6-2.6"/></svg></span>数据与备份</h3>
+          <div class="form-row"><label>自动备份</label><input type="checkbox" id="cfgAutoBackup" checked></div>
+          <div class="form-row"><label>备份路径</label><input type="text" class="field-input" id="cfgBackupPath" value="D:/ScalePlex/backup"></div>
+          <div class="form-row">
+            <label>数据库操作</label>
+            <span><button class="btn btn-sm" onclick="exportBackup()">立即备份</button> <button class="btn btn-sm" onclick="importBackup()">恢复</button></span>
+          </div>
+        </div>
+
+        <div class="card settings-card">
+          <h3><span class="sec-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.6 4.4h6.2L18 9.6v10c0 .8-.6 1.4-1.4 1.4H6.6c-.8 0-1.4-.6-1.4-1.4V5.8c0-.8.6-1.4 1.4-1.4Z"/><path d="M12.4 4.6V9.8h5"/><path d="M8.6 13.6h6.8M8.6 16.6h4.8"/></svg></span>日志与调试</h3>
+          <div class="form-row"><label>日志级别</label>
+            <select id="cfgLogLevel"><option>DEBUG</option><option selected>INFO</option><option>WARN</option><option>ERROR</option></select>
+          </div>
+          <div class="form-row"><label>显示原始报文调试</label><input type="checkbox" id="cfgRawPacket" checked></div>
+          <div class="form-row"><label>日志保存路径</label><input type="text" class="field-input" id="cfgLogPath" value="D:/ScalePlex/logs"></div>
+        </div>
+
+        <div class="card settings-card">
+          <h3><span class="sec-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8.4" r="3.4"/><path d="M4.8 19.6c.9-3.2 3.7-4.8 7.2-4.8s6.3 1.6 7.2 4.8"/></svg></span>权限管理</h3>
+          <div class="form-row"><label>当前角色</label><select id="cfgRole"><option>管理员</option><option>操作员</option></select></div>
+          <div class="form-row"><label>禁止操作员删除 PLU</label><input type="checkbox" id="cfgNoDel" checked></div>
+          <div class="form-row"><label>禁止操作员清空秤数据</label><input type="checkbox" id="cfgNoWipe" checked></div>
+          <div class="empty-hint" style="text-align:left;padding:12px 0 0;">管理员可配置商品、模板、设备；操作员仅可下发与查询。</div>
+        </div>
+
+        <div class="card settings-card">
+          <h3><span class="sec-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 11v5.2"/><circle cx="12" cy="8.2" r=".9" fill="currentColor" stroke="none"/></svg></span>关于</h3>
+          <div class="about-block" style="margin-top:8px;">
+            <div><b>软件名称</b>秤聚 · ScalePlex</div>
+            <div><b>版本号</b>v1.0.0 (build 20261129)</div>
+            <div><b>定位</b>多品牌条码标签秤统一管理工具</div>
+            <div><b>兼容品牌</b>寺冈 / 大华 / 友声 / 辉宏 / 托利多 / CAS / 容大</div>
+            <div><b>版权</b>© 2026 ScalePlex Team</div>
+          </div>
+          <div style="margin-top:16px;display:flex;gap:8px;">
+            <button class="btn btn-sm" onclick="toast('已是最新版本 v1.0.0')">检查更新</button>
+            <button class="btn btn-sm" onclick="toast('打开用户手册（演示）')">查看用户手册</button>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:20px;display:flex;justify-content:center;gap:10px;">
+        <button class="btn btn-primary" onclick="saveSetting()">保存配置</button>
+        <button class="btn" onclick="loadSettingForm()">恢复默认</button>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<!-- ===================== 底部状态栏 ===================== -->
+<footer>
+  <span>已连接 <b class="tag-success" id="footerOnline">3</b> / <span id="footerTotal">8</span> 台设备</span>
+  <span>待下发队列：<span id="footerQueue">12</span></span>
+  <span>最后同步：<span id="footerSync">16:45</span></span>
+  <span>告警：<span id="footerAlert">1</span> 条</span>
+  <span class="muted" id="footerTheme">浅色主题</span>
+</footer>
+
+<script>
+/* =====================================================================
+ * ScalePlex 秤聚 —— 数据层
+ * ===================================================================== */
+
+const CAT_MAP = { meat: "生鲜肉类", fruit: "果蔬", cook: "熟食", snack: "零食", dry: "散装干货" };
+const GROUP_MAP = { meat: "生鲜区", cook: "熟食档口", fruit: "果蔬区" };
+
+let goodsList = [
+  { plu: "10001", name: "鲜切牛肉", price: 68.00, cat: "meat",  tpl: "生鲜标准标签", sync: "ok" },
+  { plu: "10002", name: "青提",     price: 12.80, cat: "fruit",  tpl: "果蔬简版",     sync: "wait" },
+  { plu: "10003", name: "卤鸡爪",   price: 29.90, cat: "cook",  tpl: "熟食标签",     sync: "fail" },
+  { plu: "10004", name: "夏威夷果", price: 45.00, cat: "dry",    tpl: "干货简版",     sync: "ok" },
+  { plu: "10005", name: "原味薯片", price: 9.90,  cat: "snack", tpl: "零食标签",     sync: "wait" },
+];
+
+let deviceList = [
+  { id: 1, name: "生鲜1号", model: "寺冈 SM300",   ip: "192.168.1.101", port: 10001, group: "meat",  online: true  },
+  { id: 2, name: "熟食A",   model: "容大 RLS1000", ip: "192.168.1.102", port: 5000,  group: "cook",  online: false },
+  { id: 3, name: "果蔬秤",  model: "梅特勒托利多", ip: "192.168.1.103", port: 8000,  group: "fruit", online: true  },
+  { id: 4, name: "外贸秤",  model: "CAS CL-5200",  ip: "192.168.1.104", port: 9100,  group: "fruit", online: false },
+];
+
+let taskList = [
+  { id: 1, name: "生鲜改价同步", group: "meat",  count: 216, progress: 65, status: "running", success: 208, fail: 8 },
+  { id: 2, name: "果蔬基础同步", group: "fruit", count: 89,  progress: 100, status: "done",     success: 89,  fail: 0 },
+  { id: 3, name: "熟食批量下发", group: "cook",  count: 56,  progress: 70,  status: "partial", success: 39,  fail: 17 },
+];
+
+let reportList = [
+  { time: "2026-11-29 16:32", name: "生鲜改价同步", dev: "生鲜1号", total: 216, ok: 208, fail: 8,  user: "admin", type: "sync", status: "partial" },
+  { time: "2026-11-28 22:00", name: "夜间自动同步", dev: "全部秤",   total: 1286, ok: 1286, fail: 0, user: "系统", type: "sync", status: "ok" },
+  { time: "2026-11-28 18:10", name: "熟食批量下发", dev: "熟食档口", total: 56,  ok: 51,  fail: 5,  user: "admin", type: "alert", status: "partial" },
+  { time: "2026-11-28 09:20", name: "商品档案导入", dev: "本地库",   total: 120, ok: 120, fail: 0, user: "admin", type: "goodsLog", status: "ok" },
+  { time: "2026-11-27 17:45", name: "周末盘点清单", dev: "全部秤",  total: 1286, ok: 1286, fail: 0, user: "系统", type: "stock", status: "ok" },
+];
+
+let labelElements = [
+  { id: 1, type: "text", x: 10, y: 10,  w: 120, h: 22, text: "${name}" },
+  { id: 2, type: "price", x: 10, y: 44,  w: 140, h: 26, text: "¥ ${price}" },
+  { id: 3, type: "ean13", x: 10, y: 90, w: 120, h: 30, text: "▬▬▬ 条码 ▬▬▬" },
+  { id: 4, type: "date", x: 10, y: 130, w: 140, h: 18, text: "${date}" },
+];
+
+/* ---- 运行态 ---- */
+let goodsSel = new Set();
+let devSel = new Set();
+let selectedGoods = null;
+let selectedDevice = null;
+let selectedLabelId = null;
+let currentCat = "all";
+let currentDevGroup = "all";
+let consoleConnected = false;
+let globalKeyword = "";
+let labelSeq = 5;
+
+let cfg = loadCfg();
+
+/* =====================================================================
+ * 工具函数
+ * ===================================================================== */
+function $(id) { return document.getElementById(id); }
+function nowTime() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function today() { return new Date().toISOString().slice(0, 10); }
+function toast(msg, time = 2200) {
+  const t = $("toast");
+  t.innerText = msg;
+  t.classList.add("show");
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => { t.classList.remove("show"); }, time);
+}
+
+function openModal(title, html, confirmFn) {
+  $("modalTitle").innerText = title;
+  $("modalBody").innerHTML = html;
+  $("modalMask").style.display = "flex";
+  $("modalConfirm").onclick = () => { if (confirmFn) confirmFn(); closeModal(); };
+}
+function closeModal() { $("modalMask").style.display = "none"; }
+
+function statusLabel(sync) {
+  if (sync === "ok")   return '<span class="chip chip-success">已同步</span>';
+  if (sync === "wait") return '<span class="chip chip-warn">待下发</span>';
+  return '<span class="chip chip-danger">下发失败</span>';
+}
+
+/* =====================================================================
+ * 配置持久化
+ * ===================================================================== */
+function loadCfg() {
+  try { return Object.assign(defaultCfg(), JSON.parse(localStorage.getItem("sp_cfg")) || {}); }
+  catch (e) { return defaultCfg(); }
+}
+function defaultCfg() {
+  return { theme: "light", lang: "zh-CN", timeout: 2000, retry: 3, heartbeat: 15,
+           encoding: "GBK", autoBackup: true, backupPath: "D:/ScalePlex/backup",
+           logLevel: "INFO", rawPacket: true, logPath: "D:/ScalePlex/logs",
+           role: "管理员", noDel: true, noWipe: true, autoConnect: true, confirm: true };
+}
+function saveCfg() { localStorage.setItem("sp_cfg", JSON.stringify(cfg)); }
+
+/* =====================================================================
+ * 主题
+ * ===================================================================== */
+function applyTheme() {
+  document.body.classList.toggle("dark", cfg.theme === "dark");
+  $("footerTheme").innerText = cfg.theme === "light" ? "浅色主题" : "深色主题";
+  const sel = $("cfgTheme"); if (sel) sel.value = cfg.theme;
+}
+function setTheme(mode) { cfg.theme = mode; applyTheme(); saveCfg(); }
+function toggleTheme() { setTheme(cfg.theme === "light" ? "dark" : "light"); }
+
+/* =====================================================================
+ * 路由
+ * ===================================================================== */
+const VALID_VIEWS = ["dashboard", "goods", "label", "devices", "deploy", "console", "report", "settings"];
+
+function switchView(name) {
+  if (!VALID_VIEWS.includes(name)) name = "dashboard";
+  document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+  document.querySelector(`.nav-item[data-view="${name}"]`)?.classList.add("active");
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  $("view-" + name).classList.add("active");
+  location.hash = name;
+  renderView(name);
+}
+function renderView(name) {
+  switch (name) {
+    case "dashboard": renderDashboard(); break;
+    case "goods": renderGoods(); break;
+    case "label": renderLabelCanvas(); break;
+    case "devices": renderDevice(); break;
+    case "deploy": renderTask(); break;
+    case "console": renderConsoleDev(); break;
+    case "report": renderReport(); break;
+    case "settings": loadSettingForm(); break;
+  }
+}
+function initRouter() {
+  const hash = location.hash.replace("#", "");
+  switchView(VALID_VIEWS.includes(hash) ? hash : "dashboard");
+  window.addEventListener("hashchange", () => {
+    const h = location.hash.replace("#", "");
+    if (VALID_VIEWS.includes(h)) switchView(h);
+  });
+}
+
+/* =====================================================================
+ * 总览
+ * ===================================================================== */
+function renderDashboard() {
+  const online = deviceList.filter(d => d.online).length;
+  $("statOnline").innerText = online;
+  $("statDevTotal").innerText = deviceList.length;
+  $("statGoods").innerText = goodsList.length;
+  $("statTaskRun").innerText = taskList.filter(t => t.status === "running").length;
+  $("statAlert").innerText = taskList.filter(t => t.status === "partial").length + deviceList.filter(d => !d.online).length;
+
+  const grid = $("deviceGrid");
+  grid.innerHTML = "";
+  deviceList.forEach(d => {
+    const chip = document.createElement("div");
+    chip.className = "device-chip " + (d.online ? "chip-online" : "chip-offline");
+    chip.title = `${d.name} ${d.online ? "在线" : "离线"}`;
+    grid.appendChild(chip);
+  });
+
+  const recent = $("dashboardRecent");
+  recent.innerHTML = "";
+  reportList.slice(0, 3).forEach(r => {
+    const tr = document.createElement("tr");
+    const st = r.status === "ok"
+      ? '<span class="chip chip-success">成功</span>'
+      : '<span class="chip chip-danger">失败</span>';
+    tr.innerHTML = `<td>${r.time}</td><td>${r.dev}</td><td>${r.total}</td><td>${st}</td>`;
+    recent.appendChild(tr);
+  });
+  refreshFooter();
+}
+
+/* =====================================================================
+ * 商品档案
+ * ===================================================================== */
+function filteredGoods() {
+  let list = currentCat === "all" ? goodsList : goodsList.filter(g => g.cat === currentCat);
+  if (globalKeyword) {
+    const k = globalKeyword.toLowerCase();
+    list = list.filter(g => g.name.toLowerCase().includes(k) || g.plu.includes(k));
+  }
+  return list;
+}
+
+function renderGoods() {
+  const list = filteredGoods();
+  const tb = $("goodsTbody");
+  tb.innerHTML = "";
+  list.forEach(g => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><input type="checkbox" class="goods-check" data-plu="${g.plu}" ${goodsSel.has(g.plu) ? "checked" : ""}></td>
+      <td class="mono">${g.plu}</td><td>${g.name}</td><td class="mono">${g.price.toFixed(2)}</td>
+      <td>${CAT_MAP[g.cat] || g.cat}</td><td>${g.tpl}</td><td>${statusLabel(g.sync)}</td>
+      <td>
+        <button class="btn btn-sm" onclick="editGoods('${g.plu}')">编辑</button>
+        <button class="btn btn-sm btn-danger" onclick="delGoods('${g.plu}')">删除</button>
+      </td>`;
+    tr.onclick = e => { if (e.target.tagName !== "INPUT") selectGoodsRow(g); };
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll(".goods-check").forEach(cb => {
+    cb.onchange = () => {
+      const plu = cb.dataset.plu;
+      cb.checked ? goodsSel.add(plu) : goodsSel.delete(plu);
+      $("goodsSelCount").innerText = goodsSel.size;
+    };
+  });
+
+  // 分类列表
+  const catList = $("goodsCatList");
+  catList.innerHTML = "";
+  Object.entries({ all: "全部商品", ...CAT_MAP }).forEach(([key, label]) => {
+    const div = document.createElement("div");
+    div.className = currentCat === key ? "sel" : "";
+    div.innerText = label;
+    div.onclick = () => { currentCat = key; renderGoods(); };
+    catList.appendChild(div);
+  });
+  $("goodsSelCount").innerText = goodsSel.size;
+  refreshFooter();
+}
+
+function selectGoodsRow(g) {
+  selectedGoods = g;
+  $("goodsDetailInfo").innerHTML =
+    `名称：${g.name}<br>PLU：${g.plu}<br>单价：${g.price.toFixed(2)} / kg<br>分类：${CAT_MAP[g.cat]}<br>模板：${g.tpl}`;
+  $("pvName").innerText = g.name;
+  $("pvPrice").innerText = `¥ ${g.price.toFixed(2)} / kg`;
+  $("pvPlu").innerText = "PLU: " + g.plu;
+  $("pvDate").innerText = today();
+}
+
+function toggleAllGoods() {
+  const all = $("goodsCheckAll").checked;
+  filteredGoods().forEach(g => { all ? goodsSel.add(g.plu) : goodsSel.delete(g.plu); });
+  renderGoods();
+}
+
+function openAddGoods() {
+  openModal("新增商品", `
+    <div class="form-row"><label>PLU</label><input id="g_plu" placeholder="如 10006"></div>
+    <div class="form-row"><label>商品名称</label><input id="g_name"></div>
+    <div class="form-row"><label>单价 (元/kg)</label><input id="g_price" type="number" step="0.01"></div>
+    <div class="form-row"><label>分类</label>
+      <select id="g_cat">${Object.entries(CAT_MAP).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+    </div>`, () => {
+    const plu = $("g_plu").value.trim();
+    const name = $("g_name").value.trim();
+    const price = parseFloat($("g_price").value);
+    const cat = $("g_cat").value;
+    if (!plu || !name || isNaN(price)) return toast("请填写完整且合法的商品信息");
+    if (goodsList.some(g => g.plu === plu)) return toast("PLU 已存在");
+    goodsList.push({ plu, name, price, cat, tpl: "默认模板", sync: "wait" });
+    toast("新增商品成功");
+    renderGoods();
+  });
+}
+
+function editGoods(plu) {
+  const g = goodsList.find(x => x.plu === plu);
+  if (!g) return;
+  openModal("编辑商品", `
+    <div class="form-row"><label>PLU</label><input id="g_plu" value="${g.plu}" disabled></div>
+    <div class="form-row"><label>商品名称</label><input id="g_name" value="${g.name}"></div>
+    <div class="form-row"><label>单价 (元/kg)</label><input id="g_price" type="number" step="0.01" value="${g.price}"></div>
+    <div class="form-row"><label>分类</label>
+      <select id="g_cat">${Object.entries(CAT_MAP).map(([k, v]) => `<option value="${k}" ${g.cat === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+    </div>`, () => {
+    g.name = $("g_name").value.trim() || g.name;
+    g.price = parseFloat($("g_price").value) || g.price;
+    g.cat = $("g_cat").value;
+    g.sync = "wait";
+    toast("商品已保存，状态置为待下发");
+    renderGoods();
+  });
+}
+
+function delGoods(plu) {
+  const doDel = () => {
+    const idx = goodsList.findIndex(g => g.plu === plu);
+    if (idx > -1) goodsList.splice(idx, 1);
+    goodsSel.delete(plu);
+    toast("已删除商品");
+    renderGoods();
+  };
+  if (cfg.confirm) openModal("确认删除", "确定删除该商品？删除后需重新下发到秤。", doDel);
+  else doDel();
+}
+
+function importGoods() { toast("模拟导入 Excel，字段映射向导（演示）"); }
+function exportGoods() {
+  const header = ["PLU", "名称", "单价", "分类", "模板", "状态"];
+  const rows = goodsList.map(g => [g.plu, g.name, g.price.toFixed(2), CAT_MAP[g.cat], g.tpl, g.sync]);
+  downloadCSV("goods.csv", [header, ...rows]);
+  toast("已导出 CSV");
+}
+function batchEditGoods() {
+  if (goodsSel.size === 0) return toast("请先勾选要批量编辑的商品");
+  openModal("批量编辑", `
+    <div class="form-row"><label>统一分类</label>
+      <select id="b_cat">${Object.entries(CAT_MAP).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+    </div>
+    <div class="form-row"><label>统一标签模板</label><input id="b_tpl" value="默认模板"></div>`, () => {
+    goodsList.forEach(g => { if (goodsSel.has(g.plu)) { g.cat = $("b_cat").value; g.tpl = $("b_tpl").value; g.sync = "wait"; } });
+    toast("批量修改完成"); renderGoods();
+  });
+}
+function deploySelectedGoods() {
+  if (goodsSel.size === 0) return toast("请先勾选要下发的商品");
+  goodsList.forEach(g => { if (goodsSel.has(g.plu)) g.sync = "wait"; });
+  addTask("手动下发 " + goodsSel.size + " 条商品", "meat", goodsSel.size);
+  toast(`已将 ${goodsSel.size} 条商品加入下发队列`);
+  renderGoods();
+}
+function openAddCat() { openModal("新增分类", `<div class="form-row"><label>分类名称</label><input id="new_cat"></div>`, () => toast("分类已添加（演示）")); }
+function onGlobalSearch() {
+  globalKeyword = $("globalSearch").value.trim();
+  if (location.hash.replace("#", "") === "goods") renderGoods();
+}
+
+/* =====================================================================
+ * 标签模板编辑器
+ * ===================================================================== */
+const LIB_ITEMS = [
+  ["text", "文本"], ["price", "价格"], ["ean13", "EAN13 条码"],
+  ["code128", "Code128"], ["qrcode", "二维码"], ["date", "日期"],
+  ["line", "线条"], ["img", "图片"],
+];
+
+function renderLabelCanvas() {
+  const lib = $("labelLib");
+  lib.innerHTML = "";
+  LIB_ITEMS.forEach(([type, label]) => {
+    const div = document.createElement("div");
+    div.innerText = label;
+    div.onclick = () => addLabelElement(type);
+    lib.appendChild(div);
+  });
+
+  const cvs = $("labelCanvas");
+  const [w, h] = $("paperSize").value.split(",").map(Number);
+  cvs.style.width = w * 5 + "px";
+  cvs.style.height = h * 5 + "px";
+  cvs.innerHTML = "";
+
+  labelElements.forEach(el => {
+    const d = document.createElement("div");
+    d.className = "canvas-el" + (el.id === selectedLabelId ? " selected" : "");
+    d.style.left = el.x + "px"; d.style.top = el.y + "px";
+    d.style.width = el.w + "px"; d.style.height = el.h + "px";
+    d.innerText = el.text;
+    d.onmousedown = e => startDrag(e, el.id);
+    d.onclick = e => { e.stopPropagation(); selectedLabelId = el.id; renderLabelCanvas(); renderLabelProp(); };
+    cvs.appendChild(d);
+  });
+}
+
+function addLabelElement(type) {
+  const preset = { text: "新文本", price: "¥ ${price}", ean13: "▬ 条码 ▬", code128: "Code128", qrcode: "▣ 二维码", date: "${date}", line: "────────", img: "[图片]" };
+  labelElements.push({ id: labelSeq++, type, x: 20, y: 20, w: 90, h: 22, text: preset[type] || "元素" });
+  renderLabelCanvas();
+}
+
+function startDrag(e, id) {
+  e.preventDefault();
+  const el = labelElements.find(x => x.id === id);
+  const cvs = $("labelCanvas").getBoundingClientRect();
+  const ox = e.clientX - cvs.left - el.x;
+  const oy = e.clientY - cvs.top - el.y;
+  const move = ev => {
+    el.x = Math.max(0, Math.round(ev.clientX - cvs.left - ox));
+    el.y = Math.max(0, Math.round(ev.clientY - cvs.top - oy));
+    renderLabelCanvas(); renderLabelProp();
+  };
+  const up = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); };
+  document.addEventListener("mousemove", move);
+  document.addEventListener("mouseup", up);
+}
+
+function renderLabelProp() {
+  const el = labelElements.find(x => x.id === selectedLabelId);
+  const box = $("propForm");
+  if (!el) { box.className = "muted"; box.innerText = "点击画布内元素编辑，拖拽可移动位置"; return; }
+  box.className = "";
+  box.innerHTML = `
+    <div class="form-row"><label>X</label><input type="number" id="lx" value="${el.x}" style="width:96px"></div>
+    <div class="form-row"><label>Y</label><input type="number" id="ly" value="${el.y}" style="width:96px"></div>
+    <div class="form-row"><label>宽</label><input type="number" id="lw" value="${el.w}" style="width:96px"></div>
+    <div class="form-row"><label>高</label><input type="number" id="lh" value="${el.h}" style="width:96px"></div>
+    <div class="form-row" style="flex-direction:column;align-items:stretch;gap:6px;"><label>文本 / 变量</label><input id="lt" value="${el.text}"></div>
+    <button class="btn btn-sm btn-primary" onclick="saveLabelProp()">应用属性</button>`;
+}
+function saveLabelProp() {
+  const el = labelElements.find(x => x.id === selectedLabelId);
+  if (!el) return;
+  el.x = +$("lx").value; el.y = +$("ly").value;
+  el.w = +$("lw").value; el.h = +$("lh").value;
+  el.text = $("lt").value;
+  renderLabelCanvas(); toast("元素属性已更新");
+}
+function changePaper() { renderLabelCanvas(); toast("纸张规格已切换"); }
+function newLabelTpl() { labelElements = []; selectedLabelId = null; renderLabelCanvas(); toast("已新建空白模板"); }
+function saveLabelTpl() { toast("标签模板已保存"); }
+function applyLabelTpl() { toast("模板已应用到分类：" + ($("labelBindCat").selectedOptions[0].text)); }
+
+/* =====================================================================
+ * 设备管理
+ * ===================================================================== */
+function filteredDevices() {
+  return currentDevGroup === "all" ? deviceList : deviceList.filter(d => d.group === currentDevGroup);
+}
+
+function renderDevice() {
+  const list = filteredDevices();
+  const tb = $("deviceTbody");
+  tb.innerHTML = "";
+  list.forEach(d => {
+    const tr = document.createElement("tr");
+    const st = d.online
+      ? '<span class="chip chip-success">在线</span>'
+      : '<span class="chip chip-neutral">离线</span>';
+    tr.innerHTML = `
+      <td><input type="checkbox" class="dev-check" data-id="${d.id}" ${devSel.has(d.id) ? "checked" : ""}></td>
+      <td>${d.name}</td><td>${d.model}</td><td class="mono">${d.ip}</td><td class="mono">${d.port}</td><td>${st}</td>
+      <td><button class="btn btn-sm" onclick="readPluDev(${d.id})">读取 PLU</button></td>`;
+    tr.onclick = e => { if (e.target.tagName !== "INPUT") selectDeviceRow(d); };
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll(".dev-check").forEach(cb => {
+    cb.onchange = () => { const id = +cb.dataset.id; cb.checked ? devSel.add(id) : devSel.delete(id); };
+  });
+
+  const gl = $("deviceGroupList");
+  gl.innerHTML = "";
+  Object.entries({ all: "全部设备", ...GROUP_MAP }).forEach(([key, label]) => {
+    const div = document.createElement("div");
+    div.className = currentDevGroup === key ? "sel" : "";
+    div.innerText = label;
+    div.onclick = () => { currentDevGroup = key; renderDevice(); };
+    gl.appendChild(div);
+  });
+  refreshFooter();
+}
+
+function selectDeviceRow(d) {
+  selectedDevice = d;
+  $("devDetailInfo").innerHTML =
+    `名称：${d.name}<br>品牌：${d.model}<br>IP：${d.ip}<br>端口：${d.port}<br>分组：${GROUP_MAP[d.group] || d.group}`;
+  $("devDetailBtns").style.display = "flex";
+}
+
+function toggleAllDevice() {
+  const all = $("devCheckAll").checked;
+  filteredDevices().forEach(d => { all ? devSel.add(d.id) : devSel.delete(d.id); });
+  renderDevice();
+}
+
+function openAddDevice() {
+  openModal("添加设备", `
+    <div class="form-row"><label>设备名称</label><input id="d_name"></div>
+    <div class="form-row"><label>品牌型号</label><input id="d_model" placeholder="如 寺冈 SM300"></div>
+    <div class="form-row"><label>IP 地址</label><input id="d_ip" placeholder="192.168.1.xxx"></div>
+    <div class="form-row"><label>端口</label><input id="d_port" type="number" value="10001"></div>
+    <div class="form-row"><label>分组</label>
+      <select id="d_group">${Object.entries(GROUP_MAP).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+    </div>`, () => {
+    const name = $("d_name").value.trim();
+    const model = $("d_model").value.trim();
+    const ip = $("d_ip").value.trim();
+    const port = +$("d_port").value;
+    if (!name || !model || !ip) return toast("请填写完整设备信息");
+    const newId = Math.max(...deviceList.map(x => x.id), 0) + 1;
+    deviceList.push({ id: newId, name, model, ip, port, group: $("d_group").value, online: false });
+    toast("设备已添加，待连通测试");
+    renderDevice();
+  });
+}
+
+function scanDevice() {
+  toast("正在局域网扫描在线秤…");
+  setTimeout(() => {
+    deviceList.forEach(d => { if (d.ip.endsWith("104")) d.online = true; });
+    toast("扫描完成：发现 1 台新在线设备");
+    renderDevice();
+  }, 1200);
+}
+function batchPingDevice() {
+  toast("批量连通测试中…");
+  setTimeout(() => {
+    const offline = deviceList.filter(d => !d.online);
+    offline.forEach(d => d.online = true);
+    toast(`连通测试完成：${deviceList.length} 台设备全部在线`);
+    renderDevice();
+  }, 1200);
+}
+function readPluDev(id) {
+  const d = deviceList.find(x => x.id === id);
+  toast(`已向 ${d.name} 发送读取 PLU 指令`);
+  pushLog("deployLog", `读取 PLU：${d.name} (${d.ip})`, "send");
+}
+function devSyncTime() { if (selectedDevice) { toast("时间同步指令已发送"); pushLog("deployLog", `同步时间：${selectedDevice.name}`, "send"); } }
+function devClearPlu() {
+  if (!selectedDevice) return;
+  const doWipe = () => { toast("清空 PLU 指令已发送"); pushLog("deployLog", `清空秤 PLU：${selectedDevice.name}`, "err"); };
+  if (cfg.confirm) openModal("确认操作", `确定清空「${selectedDevice.name}」秤内全部 PLU？`, doWipe); else doWipe();
+}
+function devReboot() {
+  if (!selectedDevice) return;
+  openModal("确认操作", `确定重启「${selectedDevice.name}」？`, () => toast("重启指令已发送"));
+}
+function openAddDevGroup() { openModal("新增分组", `<div class="form-row"><label>分组名称</label><input id="new_group"></div>`, () => toast("分组已添加（演示）")); }
+
+/* =====================================================================
+ * 下发任务
+ * ===================================================================== */
+function taskStatusMeta(t) {
+  if (t.status === "running") return ["进行中", "chip-warn"];
+  if (t.status === "done")    return ["完成", "chip-success"];
+  return ["部分失败", "chip-danger"];
+}
+
+function renderTask() {
+  const tb = $("taskTbody");
+  tb.innerHTML = "";
+  taskList.forEach(t => {
+    const [text, cls] = taskStatusMeta(t);
+    const action = t.status === "running"
+      ? `<button class="btn btn-sm" onclick="pauseTask(${t.id})">暂停</button>`
+      : `<button class="btn btn-sm" onclick="showTaskLog(${t.id})">查看详情</button>`;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${t.name}</td><td>${GROUP_MAP[t.group] || t.group}</td><td class="mono">${t.count}</td>
+      <td><span class="progress-bar"><span class="progress-val" style="width:${t.progress}%"></span></span><span class="mono">${Math.round(t.progress)}%</span></td>
+      <td><span class="chip ${cls}">${text}</span></td><td>${action}</td>`;
+    tb.appendChild(tr);
+  });
+  refreshFooter();
+}
+
+function addTask(name, group, count) {
+  taskList.push({ id: Date.now(), name, group, count, progress: 0, status: "running", success: 0, fail: 0 });
+  pushLog("deployLog", `新建任务：${name}（${count} 条）`, "send");
+  simulateProgress(taskList[taskList.length - 1]);
+}
+
+function simulateProgress(t) {
+  const timer = setInterval(() => {
+    if (t.status !== "running") { clearInterval(timer); return; }
+    t.progress += Math.random() * 12;
+    if (t.progress >= 100) {
+      t.progress = 100;
+      t.status = t.fail > 0 ? "partial" : "done";
+      clearInterval(timer);
+      pushLog("deployLog", `任务完成：${t.name}，成功 ${t.success}，失败 ${t.fail}`, t.fail > 0 ? "err" : "recv");
+    }
+    renderTask();
+  }, 600);
+}
+
+function openNewTask() {
+  openModal("新建下发任务", `
+    <div class="form-row"><label>任务名称</label><input id="t_name"></div>
+    <div class="form-row"><label>目标设备组</label>
+      <select id="t_group">${Object.entries(GROUP_MAP).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+    </div>
+    <div class="form-row"><label>商品数量</label><input id="t_count" type="number" value="100"></div>`, () => {
+    const name = $("t_name").value.trim() || "未命名任务";
+    const group = $("t_group").value;
+    const count = +$("t_count").value || 0;
+    addTask(name, group, count);
+    toast("任务已创建并开始下发");
+  });
+}
+
+function pauseTask(id) {
+  const t = taskList.find(x => x.id === id);
+  if (!t) return;
+  t.status = "partial";
+  pushLog("deployLog", `任务已暂停：${t.name}`, "warn");
+  renderTask();
+  toast("任务已暂停");
+}
+
+function retryAllFailed() {
+  let n = 0;
+  taskList.forEach(t => { if (t.status === "partial") { t.status = "running"; t.progress = Math.max(t.progress, 30); n++; simulateProgress(t); } });
+  toast(n > 0 ? `已重试 ${n} 个失败任务` : "暂无可重试的失败项");
+  renderTask();
+}
+
+function showTaskLog(id) {
+  const t = taskList.find(x => x.id === id);
+  pushLog("deployLog", `查看任务：${t.name}｜成功 ${t.success}，失败 ${t.fail}`, "send");
+  switchView("deploy");
+}
+
+function exportTaskError() {
+  const fails = taskList.filter(t => t.fail > 0);
+  if (!fails.length) return toast("没有失败条目可导出");
+  const rows = fails.map(t => [t.name, GROUP_MAP[t.group], t.count, t.success, t.fail]);
+  downloadCSV("task_errors.csv", [["任务", "设备组", "总数", "成功", "失败"], ...rows]);
+  toast("已导出错误清单");
+}
+
+/* =====================================================================
+ * 调试终端
+ * ===================================================================== */
+function renderConsoleDev() {
+  const sel = $("consoleDevSel");
+  sel.innerHTML = "";
+  deviceList.forEach(d => {
+    const opt = document.createElement("option");
+    opt.value = d.id;
+    opt.innerText = `${d.name} (${d.ip})`;
+    sel.appendChild(opt);
+  });
+  if (!$("consoleLog").innerText.trim()) {
+    pushLog("consoleLog", "终端就绪，选择设备后点击连接", "warn");
+  }
+}
+
+function consoleConnect() {
+  const id = +$("consoleDevSel").value;
+  const d = deviceList.find(x => x.id === id);
+  consoleConnected = true;
+  $("btnConnect").disabled = true;
+  $("btnDisconnect").disabled = false;
+  d.online = true;
+  pushLog("consoleLog", `已连接 ${d.name} (${d.ip}:${d.port})`, "recv");
+  refreshFooter();
+}
+function consoleDisconnect() {
+  consoleConnected = false;
+  $("btnConnect").disabled = false;
+  $("btnDisconnect").disabled = true;
+  pushLog("consoleLog", "连接已断开", "warn");
+}
+
+function sendConsole() {
+  const input = $("consoleInput");
+  const text = input.value.trim();
+  if (!text) return;
+  if (!consoleConnected) return toast("请先连接设备");
+  pushLog("consoleLog", `> ${text}`, "send");
+  input.value = "";
+  setTimeout(() => {
+    pushLog("consoleLog", "< ACK OK｜报文已应答", "recv");
+  }, 300);
+}
+
+function saveConsoleLog() { toast("日志已保存到 " + cfg.logPath + "（演示）"); }
+
+/* =====================================================================
+ * 日志通用
+ * ===================================================================== */
+function pushLog(boxId, text, type) {
+  const box = $(boxId);
+  const line = document.createElement("div");
+  const ts = $("consoleTs") && $("consoleTs").checked ? `[${nowTime()}] ` : "";
+  const cls = type === "send" ? "tag-send" : type === "recv" || type === "ok" ? "tag-success" : type === "err" ? "tag-danger" : "tag-warn";
+  line.className = cls;
+  line.innerHTML = ts + escapeHtml(text);
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+function clearLog(boxId) { $(boxId).innerHTML = ""; }
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+/* =====================================================================
+ * 报表
+ * ===================================================================== */
+function renderReport() {
+  const type = $("reportType").value;
+  const start = $("reportStart").value;
+  const end = $("reportEnd").value;
+  let list = reportList;
+  if (type !== "all") list = list.filter(r => r.type === type);
+  if (start) list = list.filter(r => r.time.slice(0, 10) >= start);
+  if (end)   list = list.filter(r => r.time.slice(0, 10) <= end);
+
+  const tb = $("reportTbody");
+  tb.innerHTML = "";
+  if (!list.length) { tb.innerHTML = '<tr><td colspan="8" class="empty-hint">无符合条件的记录</td></tr>'; return; }
+  list.forEach(r => {
+    const st = r.status === "ok"
+      ? '<span class="chip chip-success">全部成功</span>'
+      : '<span class="chip chip-warn">部分成功</span>';
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${r.time}</td><td>${r.name}</td><td>${r.dev}</td><td class="mono">${r.total}</td><td class="mono">${r.ok}</td><td class="mono">${r.fail}</td><td>${r.user}</td><td>${st}</td>`;
+    tb.appendChild(tr);
+  });
+}
+function queryReport() { renderReport(); toast("查询完成"); }
+
+function exportReport(kind) {
+  const rows = reportList.map(r => [r.time, r.name, r.dev, r.total, r.ok, r.fail, r.user, r.status]);
+  if (kind === "excel") { downloadCSV("report.csv", [["时间", "任务", "设备", "总数", "成功", "失败", "操作人", "状态"], ...rows]); toast("已导出 Excel（CSV 演示）"); }
+  else toast("已生成 PDF 报表（演示）");
+}
+function printReport() { window.print(); }
+
+/* =====================================================================
+ * 设置
+ * ===================================================================== */
+function loadSettingForm() {
+  $("cfgLang").value = cfg.lang;
+  $("cfgTheme").value = cfg.theme;
+  $("cfgAutoConnect").checked = cfg.autoConnect;
+  $("cfgConfirm").checked = cfg.confirm;
+  $("cfgTimeout").value = cfg.timeout;
+  $("cfgRetry").value = cfg.retry;
+  $("cfgHeartbeat").value = cfg.heartbeat;
+  $("cfgEncoding").value = cfg.encoding;
+  $("cfgAutoBackup").checked = cfg.autoBackup;
+  $("cfgBackupPath").value = cfg.backupPath;
+  $("cfgLogLevel").value = cfg.logLevel;
+  $("cfgRawPacket").checked = cfg.rawPacket;
+  $("cfgLogPath").value = cfg.logPath;
+  $("cfgRole").value = cfg.role;
+  $("cfgNoDel").checked = cfg.noDel;
+  $("cfgNoWipe").checked = cfg.noWipe;
+}
+
+function saveSetting() {
+  cfg.lang = $("cfgLang").value;
+  cfg.theme = $("cfgTheme").value;
+  cfg.autoConnect = $("cfgAutoConnect").checked;
+  cfg.confirm = $("cfgConfirm").checked;
+  cfg.timeout = +$("cfgTimeout").value;
+  cfg.retry = +$("cfgRetry").value;
+  cfg.heartbeat = +$("cfgHeartbeat").value;
+  cfg.encoding = $("cfgEncoding").value;
+  cfg.autoBackup = $("cfgAutoBackup").checked;
+  cfg.backupPath = $("cfgBackupPath").value;
+  cfg.logLevel = $("cfgLogLevel").value;
+  cfg.rawPacket = $("cfgRawPacket").checked;
+  cfg.logPath = $("cfgLogPath").value;
+  cfg.role = $("cfgRole").value;
+  cfg.noDel = $("cfgNoDel").checked;
+  cfg.noWipe = $("cfgNoWipe").checked;
+  saveCfg(); applyTheme();
+  toast("配置已保存");
+}
+
+function exportBackup() {
+  const data = JSON.stringify({ goodsList, deviceList, taskList, cfg }, null, 2);
+  const blob = new Blob([data], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "scaleplex-backup.json";
+  a.click();
+  toast("备份包已导出");
+}
+function importBackup() {
+  const input = document.createElement("input");
+  input.type = "file"; input.accept = ".json";
+  input.onchange = () => toast("备份已导入（演示，未实际覆盖数据）");
+  input.click();
+}
+
+/* =====================================================================
+ * 其它
+ * ===================================================================== */
+function downloadCSV(filename, rows) {
+  const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+
+function refreshFooter() {
+  const online = deviceList.filter(d => d.online).length;
+  $("footerOnline").innerText = online;
+  $("footerTotal").innerText = deviceList.length;
+  $("footerQueue").innerText = goodsList.filter(g => g.sync === "wait").length;
+  $("footerAlert").innerText = deviceList.filter(d => !d.online).length;
+}
+
+function quickConnect() {
+  deviceList.forEach(d => d.online = true);
+  toast("已连接全部在线设备");
+  renderDashboard();
+}
+
+/* =====================================================================
+ * M3 涟漪反馈（状态层动效）
+ * ===================================================================== */
+document.addEventListener("pointerdown", e => {
+  const host = e.target.closest(".btn, .nav-item, .icon-btn, .side-list div");
+  if (!host || host.disabled || host.classList.contains("disabled")) return;
+  const rect = host.getBoundingClientRect();
+  const size = Math.max(rect.width, rect.height) * 2;
+  const ink = document.createElement("span");
+  ink.className = "ripple";
+  ink.style.width = ink.style.height = size + "px";
+  ink.style.left = (e.clientX - rect.left - size / 2) + "px";
+  ink.style.top = (e.clientY - rect.top - size / 2) + "px";
+  host.appendChild(ink);
+  setTimeout(() => ink.remove(), 520);
+});
+
+/* =====================================================================
+ * 启动
+ * ===================================================================== */
+applyTheme();
+initRouter();
+pushLog("deployLog", "系统就绪，等待下发任务", "warn");
+</script>
+</body>
+</html>

@@ -15,8 +15,6 @@ object ToolsDeployer {
     private val TOOL_FILES: Map<String, List<String>> = mapOf(
         // 寺冈 8442 族（TWS.exe + SMScale.dll + SM.ini/Scale.ini）与 b 族（SMScaleAPI.dll）
         "digi" to listOf("TWS.exe", "SMScale.dll", "SM.ini", "Scale.ini", "SMScaleAPI.dll"),
-        // 大华 DhScalePluNet.dll（依赖 dhplunet.dll）
-        "dahua" to listOf("DhScalePluNet.dll", "dhplunet.dll"),
         // 顶尖 AclasSDK.dll + AclasSDK.ini
         "aclas" to listOf("AclasSDK.dll", "AclasSDK.ini"),
         // 托利多 MTScaleAPI.dll（无服务模式全套依赖 + MTScaleKey.config，缺依赖无法加载）
@@ -26,6 +24,15 @@ object ToolsDeployer {
             "MTLogger.dll", "MTJson.dll", "MTEncrypt.dll", "TransferEth.dll",
             "msvcp100.dll", "msvcr100.dll", "MTScaleKey.config",
         ),
+        // 凯士 CL 族（.NET 桥接库 + plustruct schema，config/ 子目录）
+        "cas" to listOf(
+            "CasLib.dll", "CasComm.dll", "AppSetting.dll", "Cl5k.dll", "CommManager.dll",
+            "DBManager.dll", "config/plustruct.str",
+        ),
+        // 容大 RLS1000（官方 32 位通信 DLL + DLL 配置 + PLU 回收桥接）
+        "rongta" to listOf("rtslabelscale.dll", "SYSTEM.CFG", "RongtaPluBridge.exe"),
+        // 友声 JH 族（官方 32 位通信 DLL + DLL 配置 + 全功能桥接）
+        "yousheng" to listOf("JHScale.dll", "JHScale.ini", "YouShengBridge.exe"),
     )
 
     /** 释放全部品牌工具，返回工具根目录（`<dataDir>/tools`）。 */
@@ -36,6 +43,7 @@ object ToolsDeployer {
             val dir = File(toolsDir, brand).apply { mkdirs() }
             files.forEach { name ->
                 val target = File(dir, name)
+                target.parentFile?.mkdirs()
                 val res = loader.getResourceAsStream("tools/$brand/$name") ?: return@forEach
                 // 缺失或大小不一致时释放（覆盖旧版本）
                 if (!target.exists() || target.length() != res.available().toLong()) {

@@ -4,6 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,20 +15,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.AlertDialog
-import androidx.compose.material.Button
-import androidx.compose.material.Checkbox
-import androidx.compose.material.Divider
-import androidx.compose.material.DropdownMenu
-import androidx.compose.material.DropdownMenuItem
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.OutlinedButton
-import androidx.compose.material.OutlinedTextField
-import androidx.compose.material.Text
-import androidx.compose.material.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -55,6 +63,9 @@ import com.scaleplex.core.model.MtLabelEditor
 import com.scaleplex.core.model.ScaleBrand
 import com.scaleplex.core.model.ScaleDevice
 import com.scaleplex.core.model.ScaleGroup
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -75,6 +86,9 @@ fun DevicesPanel(state: AppState, refresh: MutableState<Int>) {
     var batchResults by remember { mutableStateOf<Map<Long, BatchResult>?>(null) }
     var editorMessage by remember { mutableStateOf<String?>(null) }
     var showTimeSync by remember { mutableStateOf(false) }
+    var selectedId by remember { mutableStateOf<Long?>(null) }
+    var showClearConfirm by remember { mutableStateOf(false) }
+    var actionMessage by remember { mutableStateOf("") }
     val checked = remember { mutableStateListOf<Long>() }
     val scope = rememberCoroutineScope()
 
@@ -84,157 +98,196 @@ fun DevicesPanel(state: AppState, refresh: MutableState<Int>) {
     )
 
     Column(modifier = Modifier.fillMaxSize()) {
-        PanelHeader(
-            title = tr("tab.devices"),
-            subtitle = "${tr("common.total")} ${devices.size}${tr("common.count")} · " +
-                "${tr("status.online")} $online · ${tr("plu.checkedCount")} ${checked.size}",
-        ) {
-            OutlinedButton(onClick = { showTimeSync = true }) { Text(tr("device.syncTime")) }
-            Button(onClick = {
+        M3Toolbar {
+            M3Button(tr("device.scan"), onClick = {
+                state.refreshDeviceStatus()
+                actionMessage = tr("device.scanning")
+            })
+            M3Button(tr("device.add"), tone = BtnTone.Success, onClick = {
                 editing = ScaleDevice(name = "", brand = ScaleBrand.DIGI, groupId = groupFilter ?: 0)
                 showEditor = true
-            }) { Text(tr("device.add")) }
-            Button(onClick = {
-                scope.launch {
-                    // 批量下发（参考银豹：勾选多台秤批量下发商品资料）
-                    val targets = devices.filter { checked.contains(it.id) }.ifEmpty { devices }
-                    batchResults = state.scaleService.downloadToDevices(
-                        targets, state.pluService.all(),
-                    )
-                }
-            }) { Text(tr("device.downloadSelected")) }
+            })
+            ToolbarSpacer()
+            M3Button(tr("device.pingAll"), tone = BtnTone.Primary, onClick = {
+                state.refreshDeviceStatus()
+                actionMessage = tr("device.pinging")
+            })
         }
 
-        // ---- 分组筛选与分组管理 ----
-        ToolbarRow {
-            var filterExpanded by remember { mutableStateOf(false) }
-            Box {
-                OutlinedButton(onClick = { filterExpanded = true }) {
-                    Text(
-                        tr("device.group") + "：" +
-                            (groups.firstOrNull { it.id == groupFilter }?.name ?: tr("group.all")),
-                        fontSize = 12.sp,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text("▾", fontSize = 10.sp)
-                }
-                DropdownMenu(filterExpanded, { filterExpanded = false }) {
-                    DropdownMenuItem(onClick = { groupFilter = null; filterExpanded = false }) {
-                        Text(tr("group.all"))
-                    }
+        if (actionMessage.isNotBlank()) {
+            Text(
+                actionMessage,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+        ) {
+            // ---- 左：设备分组 ----
+            M3Card(
+                modifier = Modifier.width(UiDimens.SideColumnWidth).fillMaxHeight(),
+                padding = PaddingValues(16.dp),
+            ) {
+                SectionLabel(tr("device.group"))
+                Spacer(Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+                ) {
+                    CategorySideItem(tr("group.all"), groupFilter == null) { groupFilter = null }
                     groups.forEach { g ->
-                        DropdownMenuItem(onClick = { groupFilter = g.id; filterExpanded = false }) {
-                            Text(g.name)
-                        }
+                        CategorySideItem(g.name, groupFilter == g.id) { groupFilter = g.id }
                     }
                 }
-            }
-            OutlinedButton(onClick = {
-                groupEditing = ScaleGroup(name = "")
-                showGroupEditor = true
-            }) { Text(tr("group.add")) }
-            groupFilter?.let { gid ->
-                groups.firstOrNull { it.id == gid }?.let { g ->
-                    OutlinedButton(onClick = { groupEditing = g; showGroupEditor = true }) {
-                        Text(tr("group.edit"))
-                    }
-                    OutlinedButton(onClick = {
-                        state.scaleService.deleteGroup(g.id)
-                        groupFilter = null
-                        refresh.value++
-                    }) { Text(tr("group.delete")) }
-                    OutlinedButton(onClick = {
-                        scope.launch {
-                            batchResults = state.scaleService.downloadToGroup(gid, state.pluService.all())
-                        }
-                    }) { Text(tr("group.download")) }
+                Spacer(Modifier.height(12.dp))
+                M3Button(
+                    tr("group.add"),
+                    tone = BtnTone.Ghost,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        groupEditing = ScaleGroup(name = "")
+                        showGroupEditor = true
+                    },
+                )
+                if (groupFilter != null) {
+                    M3Button(
+                        tr("group.edit"),
+                        tone = BtnTone.Ghost,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            groups.firstOrNull { it.id == groupFilter }?.let {
+                                groupEditing = it
+                                showGroupEditor = true
+                            }
+                        },
+                    )
+                    M3Button(
+                        tr("group.delete"),
+                        tone = BtnTone.Ghost,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            groupFilter?.let { state.scaleService.deleteGroup(it) }
+                            groupFilter = null
+                            refresh.value++
+                        },
+                    )
                 }
+                Spacer(Modifier.weight(1f))
             }
-        }
 
-        Text(
-            tr("device.batchHint"),
-            fontSize = 11.sp,
-            color = MaterialTheme.colors.onSurface.copy(alpha = 0.55f),
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-
-        // ---- 设备表格 ----
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            ScrollableTable(
-                table = table,
-                modifier = Modifier.fillMaxSize(),
-                header = {
-                    TableHeader(table) { index, _ ->
-                        if (index == 0) {
-                            Checkbox(
-                                checked = devices.isNotEmpty() && checked.containsAll(devices.map { it.id }),
-                                onCheckedChange = { all ->
-                                    if (all) {
-                                        checked.addAll(devices.map { it.id }.filter { !checked.contains(it) })
-                                    } else {
-                                        checked.removeAll(devices.map { it.id }.toSet())
+            // ---- 中：设备表格 ----
+            M3Card(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                padding = PaddingValues(0.dp),
+            ) {
+                DeviceTableHeader(devices, checked)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (devices.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        EmptyHint(tr("device.emptyHint"))
+                    }
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                        items(devices.size, key = { devices[it].id }) { i ->
+                            val d = devices[i]
+                            val status = state.deviceRuntimes[d.id]?.status ?: DeviceStatus.UNKNOWN
+                            DeviceSimpleRow(
+                                name = d.name.ifBlank { tr("device.field.no") + " " + scaleNoOf(d) },
+                                model = d.brand.displayName + " " + d.model,
+                                ip = d.ip,
+                                port = d.port.toString(),
+                                status = status,
+                                checked = checked.contains(d.id),
+                                selected = selectedId == d.id,
+                                onCheck = { c -> if (c) checked.add(d.id) else checked.remove(d.id) },
+                                onSelect = { selectedId = d.id },
+                                onEdit = { editing = d; showEditor = true },
+                                onDelete = {
+                                    scope.launch {
+                                        state.scaleService.deleteDevice(d.id)
+                                        if (selectedId == d.id) selectedId = null
+                                        refresh.value++
                                     }
                                 },
-                                modifier = Modifier.cellPadding(),
                             )
-                        } else {
-                            Text(
-                                deviceHeaders()[index - 1],
-                                Modifier.cellPadding(),
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                }
+            }
+
+            // ---- 右：设备详情 ----
+            DeviceDetailPanel(
+                device = devices.firstOrNull { it.id == selectedId },
+                status = devices.firstOrNull { it.id == selectedId }
+                    ?.let { state.deviceRuntimes[it.id]?.status },
+                groupName = devices.firstOrNull { it.id == selectedId }
+                    ?.let { d -> groups.firstOrNull { it.id == d.groupId }?.name ?: tr("group.none") } ?: "",
+                onSyncTime = {
+                    val device = devices.firstOrNull { it.id == selectedId }
+                    if (device != null) {
+                        scope.launch {
+                            state.scaleService.syncTime(device).fold(
+                                onSuccess = { actionMessage = tr("device.syncTimeDone") },
+                                onFailure = { actionMessage = it.message ?: "failed" },
                             )
                         }
                     }
                 },
-            ) {
-                items(devices.size, key = { devices[it].id }) { i ->
-                    val d = devices[i]
-                    val status = state.deviceRuntimes[d.id]?.status ?: DeviceStatus.UNKNOWN
-                    val groupName = groups.firstOrNull { it.id == d.groupId }?.name ?: tr("group.none")
-                    DeviceTableRow(
-                        table = table,
-                        d = d,
-                        status = status,
-                        lastSeen = state.deviceRuntimes[d.id]?.lastSeen ?: 0L,
-                        groupName = groupName,
-                        checked = checked.contains(d.id),
-                        onCheck = { c -> if (c) checked.add(d.id) else checked.remove(d.id) },
-                        onEdit = { editing = d; showEditor = true },
-                        onLabelEditor = {
-                            editorMessage = MtLabelEditorLauncher
-                                .launch(d.model, state.config.mtScaleManagerPath)
-                                .exceptionOrNull()
-                                ?.let { error ->
-                                    tr("mtEditor.launchFailed") + (error.message ?: error.javaClass.simpleName)
-                                }
-                        },
-                        onDelete = {
-                            scope.launch {
-                                state.scaleService.deleteDevice(d.id)
-                                refresh.value++
-                            }
-                        },
-                    )
-                    Divider(color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f))
-                }
-            }
-            if (devices.isEmpty()) {
-                Text(
-                    tr("device.emptyHint"),
-                    modifier = Modifier.align(Alignment.Center),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colors.onSurface.copy(alpha = 0.5f),
-                )
-            }
+                onClearPlu = { showClearConfirm = true },
+                onReadTrade = {
+                    val device = devices.firstOrNull { it.id == selectedId }
+                    if (device != null) {
+                        scope.launch {
+                            state.scaleService.driverFor(device).readTradeLog().fold(
+                                onSuccess = { list ->
+                                    state.tradeLogService.store(device.id, list)
+                                    actionMessage = tr("device.readTradeDone") + " " + list.size
+                                },
+                                onFailure = { actionMessage = it.message ?: "failed" },
+                            )
+                        }
+                    }
+                },
+            )
         }
     }
 
     if (showTimeSync) {
         TimeSyncDialog(state, onDismiss = { showTimeSync = false })
+    }
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text(tr("device.confirmWipe"), fontSize = 22.sp) },
+            text = {
+                Text(
+                    tr("device.wipeMessage").replace("%s", devices.firstOrNull { it.id == selectedId }?.name ?: ""),
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                M3Button(tr("common.yes"), tone = BtnTone.Danger, onClick = {
+                    val device = devices.firstOrNull { it.id == selectedId }
+                    showClearConfirm = false
+                    if (device != null) {
+                        scope.launch {
+                            state.scaleService.driverFor(device).deleteAllPlu().fold(
+                                onSuccess = { actionMessage = tr("device.wipeDone") },
+                                onFailure = { actionMessage = it.message ?: "failed" },
+                            )
+                        }
+                    }
+                })
+            },
+            dismissButton = { M3Button(tr("common.no"), tone = BtnTone.Ghost, onClick = { showClearConfirm = false }) },
+        )
     }
     if (showEditor && editing != null) {
         DeviceEditorDialog(state, editing!!, groups, onDismiss = { showEditor = false }) {
@@ -291,6 +344,8 @@ private fun DeviceTableRow(
     lastSeen: Long,
     groupName: String,
     checked: Boolean,
+    selected: Boolean,
+    onSelect: () -> Unit,
     onCheck: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onLabelEditor: () -> Unit,
@@ -301,11 +356,14 @@ private fun DeviceTableRow(
         table,
         modifier = Modifier
             .background(
-                if (hovered) MaterialTheme.colors.primary.copy(alpha = 0.06f)
-                else Color.Transparent,
+                when {
+                    selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                    hovered -> MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
+                    else -> Color.Transparent
+                },
             )
             .hoverable(hoverSource)
-            .clickable(onClick = onEdit),
+            .clickable(onClick = onSelect),
     ) { index, _ ->
         when (index) {
             0 -> Checkbox(checked = checked, onCheckedChange = onCheck, modifier = Modifier.cellPadding())
@@ -343,6 +401,18 @@ private fun formatInfoTime(lastSeen: Long): String =
     if (lastSeen <= 0L) "-"
     else java.text.SimpleDateFormat("yyyy/MM/dd HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date(lastSeen))
 
+/** 自动识别防抖：IP 输入停顿该时长后触发探测。 */
+private const val AUTO_DETECT_DEBOUNCE_MS = 1200L
+
+/** IPv4 格式校验（四段 0~255 数字）。 */
+private fun isValidIpv4(ip: String): Boolean {
+    val parts = ip.trim().split(".")
+    if (parts.size != 4) return false
+    return parts.all { part ->
+        part.isNotEmpty() && part.toIntOrNull()?.let { it in 0..255 } == true
+    }
+}
+
 @Composable
 private fun GroupEditorDialog(initial: ScaleGroup, onDismiss: () -> Unit, onSave: (ScaleGroup) -> Unit) {
     var group by remember { mutableStateOf(initial) }
@@ -378,6 +448,56 @@ private fun DeviceEditorDialog(
 ) {
     var dev by remember { mutableStateOf(initial) }
     var editorError by remember { mutableStateOf<String?>(null) }
+    var detecting by remember { mutableStateOf(false) }
+    var detectOk by remember { mutableStateOf<Boolean?>(null) }
+    var detectMessage by remember { mutableStateOf<String?>(null) }
+    var detectJob by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+
+    // IP 自动识别：命中后回填品牌/型号/通信方式/端口（port=null 的品牌保持用户输入）
+    fun startDetection() {
+        detectJob?.cancel()
+        detectJob = scope.launch {
+            detecting = true
+            detectOk = null
+            detectMessage = tr("device.detect.running")
+            val result = runCatching { state.scaleService.detectBrandByIp(dev.ip.trim()) }
+            ensureActive() // IP 已再次变更时丢弃过期结果
+            detecting = false
+            result.fold(
+                onSuccess = { detected ->
+                    if (detected == null) {
+                        detectOk = false
+                        detectMessage = tr("device.detect.failed")
+                    } else {
+                        detectOk = true
+                        dev = dev.copy(
+                            brand = detected.brand,
+                            model = detected.model,
+                            commType = detected.commType,
+                            port = detected.port ?: dev.port,
+                        )
+                        val modelText = detected.model.takeIf { it.isNotBlank() }?.let { " / $it" } ?: ""
+                        detectMessage =
+                            tr("device.detect.success") + detected.brand.displayName + modelText +
+                            " · " + detected.matchedBy
+                    }
+                },
+                onFailure = {
+                    detectOk = false
+                    detectMessage = tr("device.detect.failed")
+                },
+            )
+        }
+    }
+
+    // 新增设备：IP 输入停顿后自动识别；编辑已有设备不自动触发（避免覆盖手工选择）
+    LaunchedEffect(dev.ip) {
+        if (initial.id != 0L || dev.commType == CommType.SERIAL || !isValidIpv4(dev.ip)) return@LaunchedEffect
+        delay(AUTO_DETECT_DEBOUNCE_MS)
+        startDetection()
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial.id == 0L) tr("device.add") else tr("device.edit")) },
@@ -402,7 +522,7 @@ private fun DeviceEditorDialog(
                             // 切换品牌时端口联动为该品牌默认端口（各品牌端口对照表；可手改）
                             dev = dev.copy(brand = b, port = b.defaultPort)
                             brandExpanded = false
-                        }) { Text(b.displayName) }
+                        }, text = { Text(b.displayName) })
                     }
                 }
 
@@ -430,7 +550,7 @@ private fun DeviceEditorDialog(
                                 DropdownMenuItem(onClick = {
                                     dev = dev.copy(model = model)
                                     modelExpanded = false
-                                }) { Text(model) }
+                                }, text = { Text(model) })
                             }
                         }
                     }
@@ -446,7 +566,7 @@ private fun DeviceEditorDialog(
                         Text(
                             tr("device.labelEditor") + "：" + editor.displayName,
                             fontSize = 12.sp,
-                            color = MaterialTheme.colors.onSurface.copy(alpha = 0.7f),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = {
@@ -472,9 +592,9 @@ private fun DeviceEditorDialog(
                 )
                 DropdownMenu(commExpanded, { commExpanded = false }) {
                     CommType.entries.forEach { c ->
-                        DropdownMenuItem(onClick = { dev = dev.copy(commType = c); commExpanded = false }) {
+                        DropdownMenuItem(onClick = { dev = dev.copy(commType = c); commExpanded = false }, text = {
                             Text(c.name)
-                        }
+                        })
                     }
                 }
 
@@ -502,7 +622,7 @@ private fun DeviceEditorDialog(
                             DropdownMenuItem(onClick = {
                                 dev = dev.copy(serial = dev.serial.copy(parity = p))
                                 parityExpanded = false
-                            }) { Text("$p") }
+                            }, text = { Text("$p") })
                         }
                     }
                     OutlinedTextField(
@@ -516,7 +636,22 @@ private fun DeviceEditorDialog(
                         dev.ip, { dev = dev.copy(ip = it) },
                         label = { Text(tr("device.field.ip")) },
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        trailingIcon = {
+                            TextButton(onClick = ::startDetection, enabled = !detecting) {
+                                Text(if (detecting) tr("device.detect.running") else tr("device.detect"))
+                            }
+                        },
                     )
+                    // 识别结果提示：成功回填品牌/型号，失败提示手动选择
+                    detectMessage?.let { message ->
+                        Text(
+                            message,
+                            fontSize = 11.sp,
+                            color = if (detectOk == false) UiColors.Error
+                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     // 寺冈 TWS 协议的"端口"参数为秤号（LabelNet/秤端设置页均填秤号，通常为秤 IP 后 3 位）
                     val portLabel = if (dev.brand == ScaleBrand.DIGI) tr("device.field.scaleNo") else tr("device.field.port")
                     OutlinedTextField(
@@ -536,13 +671,13 @@ private fun DeviceEditorDialog(
                     trailingIcon = { TextButton(onClick = { groupExpanded = true }) { Text("▾") } },
                 )
                 DropdownMenu(groupExpanded, { groupExpanded = false }) {
-                    DropdownMenuItem(onClick = { dev = dev.copy(groupId = 0); groupExpanded = false }) {
+                    DropdownMenuItem(onClick = { dev = dev.copy(groupId = 0); groupExpanded = false }, text = {
                         Text(tr("group.none"))
-                    }
+                    })
                     groups.forEach { g ->
-                        DropdownMenuItem(onClick = { dev = dev.copy(groupId = g.id); groupExpanded = false }) {
+                        DropdownMenuItem(onClick = { dev = dev.copy(groupId = g.id); groupExpanded = false }, text = {
                             Text(g.name)
-                        }
+                        })
                     }
                 }
             }
@@ -550,4 +685,166 @@ private fun DeviceEditorDialog(
         confirmButton = { Button(onClick = { onSave(dev) }) { Text(tr("common.save")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("common.cancel")) } },
     )
+}
+/** 右侧设备详情栏：基本信息 + 三枚竖向操作按钮（对齐设计稿 .preview-col）。 */
+@Composable
+private fun DeviceDetailPanel(
+    device: ScaleDevice?,
+    status: DeviceStatus?,
+    groupName: String,
+    onSyncTime: () -> Unit,
+    onClearPlu: () -> Unit,
+    onReadTrade: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    M3Card(
+        modifier = Modifier.width(previewColumnWidth()).fillMaxHeight(),
+        padding = PaddingValues(16.dp),
+    ) {
+        SectionLabel(tr("device.detail"))
+        Spacer(Modifier.height(8.dp))
+        if (device == null) {
+            Text(tr("device.clickRow"), fontSize = 13.sp, color = colors.onSurfaceVariant)
+        } else {
+            DeviceInfoLine(tr("device.field.name"), device.name)
+            DeviceInfoLine(tr("device.field.brand"), device.brand.displayName)
+            DeviceInfoLine(tr("device.field.model"), device.model)
+            DeviceInfoLine(tr("device.field.ip"), device.ip)
+            DeviceInfoLine(tr("device.field.port"), device.port.toString())
+            DeviceInfoLine(tr("device.field.group"), groupName)
+            DeviceInfoLine(tr("device.field.status"), statusLabel(status ?: DeviceStatus.UNKNOWN))
+            Spacer(Modifier.height(20.dp))
+            Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                M3Button(tr("device.syncTime"), tone = BtnTone.Success, modifier = Modifier.fillMaxWidth(), onClick = onSyncTime)
+                M3Button(tr("device.clearPlu"), tone = BtnTone.Warn, modifier = Modifier.fillMaxWidth(), onClick = onClearPlu)
+                M3Button(tr("device.readTrade"), tone = BtnTone.Danger, modifier = Modifier.fillMaxWidth(), onClick = onReadTrade)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceInfoLine(label: String, value: String) {
+    Text(
+        "$label：$value",
+        fontSize = 13.sp,
+        lineHeight = 24.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** 设备表头：与设计稿 7 列一致（勾选 / 名称 / 品牌型号 / IP / 端口 / 状态 / 操作）。 */
+@Composable
+private fun DeviceTableHeader(devices: List<ScaleDevice>, checked: MutableList<Long>) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().height(UiDimens.TableHeaderHeight)
+            .background(colors.surfaceContainerLow).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(32.dp)) {
+            Checkbox(
+                checked = devices.isNotEmpty() && checked.containsAll(devices.map { it.id }),
+                onCheckedChange = { all ->
+                    if (all) checked.addAll(devices.map { it.id }.filter { !checked.contains(it) })
+                    else checked.removeAll(devices.map { it.id }.toSet())
+                },
+            )
+        }
+        DeviceHeaderText(tr("device.field.name"), weight = 1.2f)
+        DeviceHeaderText(tr("device.field.brand"), weight = 1.4f)
+        DeviceHeaderText(tr("device.field.ip"), 132.dp)
+        DeviceHeaderText(tr("device.field.port"), 70.dp)
+        DeviceHeaderText(tr("device.field.status"), 92.dp)
+        DeviceHeaderText(tr("common.actions"), 100.dp)
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.DeviceHeaderText(
+    text: String,
+    width: androidx.compose.ui.unit.Dp? = null,
+    weight: Float? = null,
+) {
+    val modifier = when {
+        width != null -> Modifier.width(width)
+        weight != null -> Modifier.weight(weight)
+        else -> Modifier
+    }
+    Text(
+        text,
+        modifier,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.5.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** 设备行：52dp、悬停/选中底色，状态以胶囊展示。 */
+@Composable
+private fun DeviceSimpleRow(
+    name: String,
+    model: String,
+    ip: String,
+    port: String,
+    status: DeviceStatus,
+    checked: Boolean,
+    selected: Boolean,
+    onCheck: (Boolean) -> Unit,
+    onSelect: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val (hoverSource, hovered) = rememberRowHover()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(UiDimens.TableRowHeight)
+            .background(
+                when {
+                    selected -> colors.primary.copy(alpha = 0.10f)
+                    hovered -> colors.primary.copy(alpha = 0.06f)
+                    else -> Color.Transparent
+                },
+            )
+            .hoverable(hoverSource)
+            .clickable(onClick = onSelect)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(32.dp)) {
+            Checkbox(checked = checked, onCheckedChange = onCheck)
+        }
+        Text(
+            name,
+            Modifier.weight(1.2f).padding(end = 8.dp),
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            model,
+            Modifier.weight(1.4f).padding(end = 8.dp),
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(ip, Modifier.width(132.dp), fontSize = 13.sp, maxLines = 1)
+        Text(port, Modifier.width(70.dp), fontSize = 13.sp, maxLines = 1)
+        Box(Modifier.width(92.dp)) {
+            when (status) {
+                DeviceStatus.ONLINE -> StatusChip(tr("status.online"), ChipTone.Success)
+                DeviceStatus.CONNECTING -> StatusChip(tr("device.status.connecting"), ChipTone.Warn)
+                else -> StatusChip(tr("device.status.offline"), ChipTone.Neutral)
+            }
+        }
+        Row(Modifier.width(100.dp), verticalAlignment = Alignment.CenterVertically) {
+            M3Button(tr("device.edit"), tone = BtnTone.Ghost, small = true, onClick = onEdit)
+            M3Button(tr("device.delete"), tone = BtnTone.Ghost, small = true, onClick = onDelete)
+        }
+    }
 }
