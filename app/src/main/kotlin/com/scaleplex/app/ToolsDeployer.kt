@@ -75,6 +75,38 @@ object ToolsDeployer {
                 if (needCopy) target.writeBytes(bytes)
             }
         }
+        ensureMettlerDirectMode(File(toolsDir, "mettler"))
         return toolsDir
+    }
+
+    /**
+     * 保证托利多 MTScaleAPI 走**无服务直连**：`ServerUsed=false` 必须出现在
+     * `<GeneralSettings>` 段内。
+     *
+     * 2026-12-10 现场（192.168.0.66 RL00）：MTScaleKey 运行时把配置改写成 923 字节，
+     * 把 `ServerUsed` 挪到了 `<LogSettings>` 里，`<GeneralSettings>` 失去该项 → DLL 取默认值
+     * true → 去连 `localhost:9898` → 所有下发/校时任务返回
+     * `ReturnCode=ServiceError / ErrorMessage=CheckServerInfo Error`。
+     * 由于改写后的文件大于 [STALE_CONFIG_BYTES]，按「过旧才恢复」的规则永远修不回来，
+     * 所以这里做**就地修补**（只补该项，不动用户/MTScaleKey 写入的其它参数）。
+     */
+    private fun ensureMettlerDirectMode(dir: File) {
+        val cfg = File(dir, "MTScaleKey.config")
+        if (!cfg.isFile) return
+        // ISO-8859-1：逐字节保真读写，避免改动 BOM/编码
+        val text = String(cfg.readBytes(), Charsets.ISO_8859_1)
+        val re = Regex("<GeneralSettings>(.*?)</GeneralSettings>", RegexOption.DOT_MATCHES_ALL)
+        val m = re.find(text) ?: return
+        val body = m.groupValues[1]
+        val fixed = when {
+            "<ServerUsed>true</ServerUsed>" in body ->
+                body.replace("<ServerUsed>true</ServerUsed>", "<ServerUsed>false</ServerUsed>")
+            "<ServerUsed>" in body -> body
+            else -> body.trimEnd() + "\r\n      <ServerUsed>false</ServerUsed>\r\n    "
+        }
+        if (fixed == body) return
+        val out = text.substring(0, m.groups[1]!!.range.first) + fixed +
+            text.substring(m.groups[1]!!.range.last + 1)
+        runCatching { cfg.writeBytes(out.toByteArray(Charsets.ISO_8859_1)) }
     }
 }

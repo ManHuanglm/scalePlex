@@ -86,6 +86,34 @@ object MtScaleKeyBridge {
      * 以文件方式执行一次 MTScaleKey 任务。
      * [taskDir] 内应已生成 Task.xml（引用 DeviceList/Commands/Data），返回结果文件（TaskResult.xml）。
      */
+    /**
+     * 保证 `MTScaleKey.config` 的 `<GeneralSettings>` 段里有 `ServerUsed=false`。
+     *
+     * 只补这一项，不动 MTScaleKey 自己写入的其它参数（DeviceID/BackupDir/日志设置等）。
+     * 返回是否做了修改，便于单测断言。
+     */
+    internal fun ensureDirectMode(dllDir: File): Boolean {
+        val cfg = File(dllDir, "MTScaleKey.config")
+        if (!cfg.isFile) return false
+        // ISO-8859-1 逐字节保真，避免改动 BOM/编码
+        val text = String(cfg.readBytes(), Charsets.ISO_8859_1)
+        val re = Regex("<GeneralSettings>(.*?)</GeneralSettings>", RegexOption.DOT_MATCHES_ALL)
+        val m = re.find(text) ?: return false
+        val body = m.groupValues[1]
+        val fixed = when {
+            "<ServerUsed>true</ServerUsed>" in body ->
+                body.replace("<ServerUsed>true</ServerUsed>", "<ServerUsed>false</ServerUsed>")
+            "<ServerUsed>" in body -> body
+            else -> body.trimEnd() + "\r\n      <ServerUsed>false</ServerUsed>\r\n    "
+        }
+        if (fixed == body) return false
+        val out = text.substring(0, m.groups[1]!!.range.first) + fixed +
+            text.substring(m.groups[1]!!.range.last + 1)
+        runCatching { cfg.writeBytes(out.toByteArray(Charsets.ISO_8859_1)) }
+        log.warn("MTScaleKey.config 缺少 GeneralSettings/ServerUsed=false，已就地修补（无服务直连）")
+        return true
+    }
+
     suspend fun executeTask(taskDir: File, taskId: String, timeoutMs: Long = 180_000): Result<File> =
         withContext(Dispatchers.IO) {
             taskMutex.withLock {
@@ -94,6 +122,11 @@ object MtScaleKeyBridge {
                     if (!dll.exists()) {
                         error("MTScaleAPI.dll 不存在: ${dll.absolutePath} （请在系统设置中配置 MTScaleKey DLL 路径）")
                     }
+                    // 每次执行前确保「无服务直连」：MTScaleKey 运行时可能把配置改写，
+                    // 让 `ServerUsed` 从 <GeneralSettings> 挪到 <LogSettings>，DLL 就退化成
+                    // 服务模式 → 所有任务返回 `ServiceError / CheckServerInfo Error`
+                    // （2026-12-10 现场 192.168.0.66 RL00，下发与校时全失败）。
+                    ensureDirectMode(dll.parentFile)
                     val taskFile = File(taskDir, "Task.xml")
                     if (!taskFile.exists()) error("Task.xml 不存在: ${taskFile.absolutePath}")
                     val resultFile = File(taskDir, "TaskResult.xml")
