@@ -63,6 +63,7 @@ import com.scaleplex.core.model.MtLabelEditor
 import com.scaleplex.core.model.ScaleBrand
 import com.scaleplex.core.model.ScaleDevice
 import com.scaleplex.core.model.ScaleGroup
+import com.scaleplex.service.WritePlan
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -88,11 +89,36 @@ fun DevicesPanel(state: AppState, refresh: MutableState<Int>) {
     var showTimeSync by remember { mutableStateOf(false) }
     var selectedId by remember { mutableStateOf<Long?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var clearPlan by remember { mutableStateOf<WritePlan?>(null) }
+    var clearTyped by remember { mutableStateOf("") }
+    var clearUnsafe by remember { mutableStateOf(false) }
+    var showSnapshotDialog by remember { mutableStateOf(false) }
+    var showScanDialog by remember { mutableStateOf(false) }
+    var showFirmwareDialog by remember { mutableStateOf(false) }
     var actionMessage by remember { mutableStateOf("") }
+    // 长耗时操作（校时 ~17s、读流水 ~35s）必须有可见的进行中状态，期间禁用同组按钮
+    var busyAction by remember { mutableStateOf<String?>(null) }
     val checked = remember { mutableStateListOf<Long>() }
     val scope = rememberCoroutineScope()
 
     val online = devices.count { state.deviceRuntimes[it.id]?.status == DeviceStatus.ONLINE }
+
+    /**
+     * 操作失败时的提示：设备此刻是离线状态就直说"离线"，不要抛驱动原始错误码
+     * （例如 DIGI 的 `-5 机器未定义错误`——用户看不懂，实际只是秤没开机/不在线）。
+     */
+    fun failureText(device: ScaleDevice, err: Throwable): String {
+        val msg = err.message.orEmpty()
+        // 托利多中间件没启动：给可执行的处理建议，而不是 MTScaleAPI 的 EXEC=False
+        if (msg.contains("ScaleKey 服务未运行") || msg.contains("9898")) {
+            return tr("device.mtServiceDown")
+        }
+        return if (state.deviceRuntimes[device.id]?.status == DeviceStatus.OFFLINE) {
+            tr("device.opOffline")
+        } else {
+            err.message ?: "failed"
+        }
+    }
     val table = rememberTableState(
         listOf(36.dp, 84.dp, 60.dp, 122.dp, 56.dp, 100.dp, 100.dp, 96.dp, 80.dp, 148.dp, 200.dp),
     )
@@ -107,6 +133,7 @@ fun DevicesPanel(state: AppState, refresh: MutableState<Int>) {
                 editing = ScaleDevice(name = "", brand = ScaleBrand.DIGI, groupId = groupFilter ?: 0)
                 showEditor = true
             })
+            M3Button(tr("scan.title"), onClick = { showScanDialog = true })
             ToolbarSpacer()
             M3Button(tr("device.pingAll"), tone = BtnTone.Primary, onClick = {
                 state.refreshDeviceStatus()
@@ -196,7 +223,7 @@ fun DevicesPanel(state: AppState, refresh: MutableState<Int>) {
                             val d = devices[i]
                             val status = state.deviceRuntimes[d.id]?.status ?: DeviceStatus.UNKNOWN
                             DeviceSimpleRow(
-                                name = d.name.ifBlank { tr("device.field.no") + " " + scaleNoOf(d) },
+                                name = d.name.ifBlank { d.brand.displayName + " " + scaleNoOf(d) },
                                 model = d.brand.displayName + " " + d.model,
                                 ip = d.ip,
                                 port = d.port.toString(),
@@ -223,33 +250,50 @@ fun DevicesPanel(state: AppState, refresh: MutableState<Int>) {
             // ---- 右：设备详情 ----
             DeviceDetailPanel(
                 device = devices.firstOrNull { it.id == selectedId },
-                status = devices.firstOrNull { it.id == selectedId }
-                    ?.let { state.deviceRuntimes[it.id]?.status },
+                runtime = devices.firstOrNull { it.id == selectedId }
+                    ?.let { state.deviceRuntimes[it.id] },
                 groupName = devices.firstOrNull { it.id == selectedId }
                     ?.let { d -> groups.firstOrNull { it.id == d.groupId }?.name ?: tr("group.none") } ?: "",
+                busyLabel = busyAction,
                 onSyncTime = {
                     val device = devices.firstOrNull { it.id == selectedId }
-                    if (device != null) {
+                    if (device != null && busyAction == null) {
                         scope.launch {
-                            state.scaleService.syncTime(device).fold(
-                                onSuccess = { actionMessage = tr("device.syncTimeDone") },
-                                onFailure = { actionMessage = it.message ?: "failed" },
-                            )
+                            busyAction = tr("device.syncing")
+                            try {
+                                state.scaleService.syncTime(device).fold(
+                                    onSuccess = { actionMessage = tr("device.syncTimeDone") },
+                                    onFailure = { actionMessage = failureText(device, it) },
+                                )
+                            } finally {
+                                busyAction = null
+                            }
                         }
                     }
                 },
                 onClearPlu = { showClearConfirm = true },
+                onSnapshots = { showSnapshotDialog = true },
+                onFirmware = { showFirmwareDialog = true },
                 onReadTrade = {
                     val device = devices.firstOrNull { it.id == selectedId }
-                    if (device != null) {
+                    if (device != null && busyAction == null) {
                         scope.launch {
-                            state.scaleService.driverFor(device).readTradeLog().fold(
-                                onSuccess = { list ->
-                                    state.tradeLogService.store(device.id, list)
-                                    actionMessage = tr("device.readTradeDone") + " " + list.size
-                                },
-                                onFailure = { actionMessage = it.message ?: "failed" },
-                            )
+                            busyAction = tr("device.readingTrade")
+                            try {
+                                state.scaleService.readTradeLog(device).fold(
+                                    onSuccess = { list ->
+                                        state.tradeLogService.store(device.id, list)
+                                        actionMessage = if (list.isEmpty() && !state.scaleService.supportsUpload(device)) {
+                                            tr("device.readTradeEmptyNoUpload")
+                                        } else {
+                                            tr("device.readTradeDone") + " " + list.size
+                                        }
+                                    },
+                                    onFailure = { actionMessage = failureText(device, it) },
+                                )
+                            } finally {
+                                busyAction = null
+                            }
                         }
                     }
                 },
@@ -261,32 +305,116 @@ fun DevicesPanel(state: AppState, refresh: MutableState<Int>) {
         TimeSyncDialog(state, onDismiss = { showTimeSync = false })
     }
     if (showClearConfirm) {
+        val clearDevice = devices.firstOrNull { it.id == selectedId }
+        // 打开确认框时一次性回收秤端：既拿到真实条数，也顺手建好回滚快照（避免执行时再读一遍秤）
+        LaunchedEffect(showClearConfirm, selectedId) {
+            clearPlan = null
+            clearTyped = ""
+            clearUnsafe = false
+            if (clearDevice != null) {
+                clearPlan = state.scaleService
+                    .prepareWrite(listOf(clearDevice), emptyList(), "before-clear")[clearDevice.id]
+            }
+        }
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(tr("device.confirmWipe"), fontSize = 22.sp) },
             text = {
-                Text(
-                    tr("device.wipeMessage").replace("%s", devices.firstOrNull { it.id == selectedId }?.name ?: ""),
-                    fontSize = 14.sp,
-                )
-            },
-            confirmButton = {
-                M3Button(tr("common.yes"), tone = BtnTone.Danger, onClick = {
-                    val device = devices.firstOrNull { it.id == selectedId }
-                    showClearConfirm = false
-                    if (device != null) {
-                        scope.launch {
-                            state.scaleService.driverFor(device).deleteAllPlu().fold(
-                                onSuccess = { actionMessage = tr("device.wipeDone") },
-                                onFailure = { actionMessage = it.message ?: "failed" },
-                            )
+                Column {
+                    val plan = clearPlan
+                    if (plan == null) {
+                        Text(tr("diff.preparing"), fontSize = 14.sp)
+                    } else {
+                        Text(
+                            tr("device.wipeMessage").replace("%s", clearDevice?.name.orEmpty()),
+                            fontSize = 14.sp,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            tr("wipe.count").replace("%s", plan.diff.scaleTotal.toString()),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            if (plan.protected) tr("diff.snapshot").replace("%s", plan.snapshotId.toString())
+                            else plan.warning.ifBlank { tr("diff.noSnapshot") },
+                            fontSize = 12.sp,
+                            color = if (plan.protected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = clearTyped,
+                            onValueChange = { clearTyped = it },
+                            singleLine = true,
+                            label = { Text(tr("wipe.typeName").replace("%s", clearDevice?.name.orEmpty())) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (!plan.protected) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = clearUnsafe, onCheckedChange = { clearUnsafe = it })
+                                Text(tr("wipe.unsafe"), fontSize = 12.sp)
+                            }
                         }
                     }
-                })
+                }
+            },
+            confirmButton = {
+                M3Button(
+                    tr("common.yes"), tone = BtnTone.Danger,
+                    enabled = clearPlan != null && clearTyped == clearDevice?.name.orEmpty() &&
+                        (clearPlan?.protected == true || clearUnsafe),
+                    onClick = {
+                        val plan = clearPlan
+                        val device = clearDevice
+                        if (plan != null && device != null) {
+                            showClearConfirm = false
+                            scope.launch {
+                                busyAction = tr("device.clearingPlu")
+                                try {
+                                    state.scaleService.deleteAllPlu(
+                                        device,
+                                        allowUnsafe = !plan.protected,
+                                        snapshotReady = plan.protected,
+                                    ).fold(
+                                        onSuccess = { actionMessage = tr("device.wipeDone") },
+                                        onFailure = { actionMessage = failureText(device, it) },
+                                    )
+                                } finally {
+                                    busyAction = null
+                                }
+                            }
+                        }
+                    },
+                )
             },
             dismissButton = { M3Button(tr("common.no"), tone = BtnTone.Ghost, onClick = { showClearConfirm = false }) },
+        )
+    }
+    if (showSnapshotDialog) {
+        val snapshotDevice = devices.firstOrNull { it.id == selectedId }
+        if (snapshotDevice != null) {
+            SnapshotDialog(state, snapshotDevice, onDismiss = { showSnapshotDialog = false })
+        }
+    }
+    if (showFirmwareDialog) {
+        val firmwareDevice = devices.firstOrNull { it.id == selectedId }
+        if (firmwareDevice != null) {
+            FirmwareDialog(
+                state,
+                firmwareDevice,
+                onDismiss = { showFirmwareDialog = false },
+                onLaunched = { actionMessage = it },
+            )
+        }
+    }
+    if (showScanDialog) {
+        NetworkScanDialog(
+            state,
+            onDismiss = { showScanDialog = false },
+            onAdded = { refresh.value++ },
         )
     }
     if (showEditor && editing != null) {
@@ -690,12 +818,16 @@ private fun DeviceEditorDialog(
 @Composable
 private fun DeviceDetailPanel(
     device: ScaleDevice?,
-    status: DeviceStatus?,
+    runtime: com.scaleplex.core.model.DeviceRuntime?,
     groupName: String,
+    busyLabel: String?,
     onSyncTime: () -> Unit,
     onClearPlu: () -> Unit,
+    onSnapshots: () -> Unit,
+    onFirmware: () -> Unit,
     onReadTrade: () -> Unit,
 ) {
+    val status = runtime?.status
     val colors = MaterialTheme.colorScheme
     M3Card(
         modifier = Modifier.width(previewColumnWidth()).fillMaxHeight(),
@@ -713,11 +845,40 @@ private fun DeviceDetailPanel(
             DeviceInfoLine(tr("device.field.port"), device.port.toString())
             DeviceInfoLine(tr("device.field.group"), groupName)
             DeviceInfoLine(tr("device.field.status"), statusLabel(status ?: DeviceStatus.UNKNOWN))
+            // 在线判定通道：区分 DLL 直连 / ARTS 协议应答 / ARTS 仅端口可达 / 纯 TCP，
+            // 以及"DLL 冷却中走兜底"这类降级，避免"显示在线但不知怎么探到的"
+            DeviceInfoLine(
+                tr("device.field.channel"),
+                runtime?.channel?.takeIf { it.isNotBlank() } ?: tr("device.channel.none"),
+            )
+            runtime?.channelDetail?.takeIf { it.isNotBlank() }?.let {
+                DeviceInfoLine(tr("device.field.channelDetail"), it)
+            }
             Spacer(Modifier.height(20.dp))
             Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                M3Button(tr("device.syncTime"), tone = BtnTone.Success, modifier = Modifier.fillMaxWidth(), onClick = onSyncTime)
-                M3Button(tr("device.clearPlu"), tone = BtnTone.Warn, modifier = Modifier.fillMaxWidth(), onClick = onClearPlu)
-                M3Button(tr("device.readTrade"), tone = BtnTone.Danger, modifier = Modifier.fillMaxWidth(), onClick = onReadTrade)
+                val busy = busyLabel != null
+                M3Button(tr("device.syncTime"), tone = BtnTone.Success, modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy, onClick = onSyncTime)
+                M3Button(tr("device.clearPlu"), tone = BtnTone.Warn, modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy, onClick = onClearPlu)
+                M3Button(tr("snapshot.title"), tone = BtnTone.Outlined, modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy, onClick = onSnapshots)
+                // 秤内固件升级：仅寺冈（原厂 Mini Programmer 只支持 SM100/SM101/SM120/RM40/RM50/RM60）
+                if (device.brand == ScaleBrand.DIGI) {
+                    M3Button(tr("firmware.title"), tone = BtnTone.Primary, modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy, onClick = onFirmware)
+                }
+                M3Button(tr("device.readTrade"), tone = BtnTone.Danger, modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy, onClick = onReadTrade)
+                // 校时/读流水单次要 15~35 秒，必须给出"正在进行"的可见反馈
+                if (busyLabel != null) {
+                    Text(
+                        busyLabel,
+                        fontSize = 12.sp,
+                        color = colors.primary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
             }
         }
     }
@@ -726,7 +887,7 @@ private fun DeviceDetailPanel(
 @Composable
 private fun DeviceInfoLine(label: String, value: String) {
     Text(
-        "$label：$value",
+        "$label：${value.ifBlank { "—" }}",
         fontSize = 13.sp,
         lineHeight = 24.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

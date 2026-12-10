@@ -32,10 +32,18 @@ class MtRealMachineIT {
 
     @Test
     fun `full driver workflow against real toledo`() = runBlocking {
-        System.setProperty(
-            MtScaleKeyBridge.DLL_PATH_PROPERTY,
-            "D:\\Program Files\\ScalePlex\\data\\tools\\mettler\\MTScaleAPI.dll",
-        )
+        // DLL 路径：系统属性 > 工程内便携数据目录（app/data/tools/mettler）> 已安装程序
+        if (System.getProperty(MtScaleKeyBridge.DLL_PATH_PROPERTY).isNullOrBlank()) {
+            val candidates = listOf(
+                "../app/data/tools/mettler/MTScaleAPI.dll",
+                "app/data/tools/mettler/MTScaleAPI.dll",
+                "D:\\Program Files\\ScalePlex\\data\\tools\\mettler\\MTScaleAPI.dll",
+            )
+            candidates.map { java.io.File(it) }.firstOrNull { it.exists() }?.let {
+                System.setProperty(MtScaleKeyBridge.DLL_PATH_PROPERTY, it.absolutePath)
+            }
+        }
+        println("dll: ${MtScaleKeyBridge.dllPath()}")
         println("target: $model @$ip (deviceId=$deviceId, testPlu=$testPluNo)")
         val drv = MettlerToledoDriver(device())
 
@@ -66,11 +74,18 @@ class MtRealMachineIT {
         println("downloadPluBatch: total=${dr?.total} success=${dr?.success} failed=${dr?.failed} err=${dr?.errors}")
         check(dr != null && dr.success == 1) { "下发失败: $down" }
 
-        // 4. 回收校验
-        val after = drv.uploadPlu().getOrDefault(emptyList())
-        val pTest = after.firstOrNull { it.pluNo == testPluNo }
-        println("after download: ${after.map { "${it.pluNo}/${it.unitPrice}/${it.displayName.trim()}" }}")
-        check(pTest != null && pTest.unitPrice == 1550L && pTest.displayName.trim() == "MT测试品$testPluNo") { "$testPluNo 校验失败: $pTest" }
+        // 4. 回收校验（bCom 新建记录的价格有秒级提交延迟，最多轮询 8s）
+        var pTest: PluItem? = null
+        repeat(4) { attempt ->
+            val after = drv.uploadPlu().getOrDefault(emptyList())
+            pTest = after.firstOrNull { it.pluNo == testPluNo }
+            println("after download($attempt): ${pTest?.displayName} / ${pTest?.unitPrice}")
+            if (pTest?.unitPrice == 1550L) return@repeat
+            if (attempt < 3) kotlinx.coroutines.delay(2000)
+        }
+        check(pTest != null && pTest!!.unitPrice == 1550L && pTest!!.displayName.trim() == "MT测试品$testPluNo") {
+            "$testPluNo 校验失败: $pTest"
+        }
 
         // 5. 删除测试 PLU
         val del = drv.deletePlu(testPluNo)

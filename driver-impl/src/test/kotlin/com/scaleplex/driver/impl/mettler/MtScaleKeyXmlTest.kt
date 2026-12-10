@@ -91,10 +91,18 @@ class MtScaleKeyXmlTest {
     }
 
     @Test
-    fun `xml escapes special characters in names`() {
+    fun `xml text nodes keep quotes literal but escape angle brackets`() {
+        // MTScaleKey 的 XML 解析器不解码文本节点里的实体：&quot; 会被原样写进秤的品名
         val xml = MtScaleKeyXml.buildItemDataXml(listOf(PluItem(pluNo = 1, name = "A<B>\"C\"")))
         assertTrue(!xml.contains("<B>"))
-        assertTrue(xml.contains("A&lt;B&gt;&quot;C&quot;"))
+        assertTrue(xml.contains("A&lt;B&gt;\"C\""))
+        assertTrue(!xml.contains("&quot;"))
+        assertEquals("A<B>\"C\"", MtScaleKeyXml.unescape("A&lt;B&gt;&quot;C&quot;"))
+        assertEquals("A<B>\"C\"", MtScaleKeyXml.parseItemDataXml(
+            """<Data><Item><PLU>1</PLU><Descriptions>""" +
+                """<Description Language="zho" Type="ItemName">A&lt;B&gt;&quot;C&quot;</Description>""" +
+                """</Descriptions></Item></Data>""",
+        ).single().name)
     }
 
     @Test
@@ -146,5 +154,58 @@ class MtScaleKeyXmlTest {
         assertTrue(doc.getElementsByTagName("DeviceTime").item(1).textContent.matches(
             Regex("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}"),
         ))
+    }
+
+    @Test
+    fun `recalled item price parses without unit of measure attribute`() {
+        // 真机 .233 回收结果：ItemPrice 不带 UnitOfMeasureCode，价格也不能丢
+        val xml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <Data>
+             <Item>
+              <PLU>250</PLU>
+              <Descriptions><Description Language="zho" Type="ItemName">测试商品</Description></Descriptions>
+              <ItemPrices><ItemPrice Index="0" ValueTypeCode="BasePrice" Hide="false">15.5</ItemPrice></ItemPrices>
+              <LabelFormats><LabelFormatID Index="0">1</LabelFormatID></LabelFormats>
+             </Item>
+            </Data>
+        """.trimIndent()
+        val items = MtScaleKeyXml.parseItemDataXml(xml)
+        assertEquals(1, items.size)
+        assertEquals(250, items[0].pluNo)
+        assertEquals(1550L, items[0].unitPrice)
+        assertEquals("测试商品", items[0].name)
+    }
+
+    @Test
+    fun `scale type tokens normalize field model names`() {
+        assertEquals("bCom", MtScaleKeyXml.scaleTypeOf("bCom"))
+        assertEquals("bComS", MtScaleKeyXml.scaleTypeOf("bcoms"))
+        assertEquals("bPlus", MtScaleKeyXml.scaleTypeOf("bplus"))
+        assertEquals("RL00", MtScaleKeyXml.scaleTypeOf("rloo"))
+        assertEquals("RL00", MtScaleKeyXml.scaleTypeOf("RL00"))
+        assertEquals("bCom", MtScaleKeyXml.scaleTypeOf(""))
+    }
+
+    @Test
+    fun `download commands delete before update and never clear whole table`() {
+        val items = listOf(PluItem(pluNo = 250, name = "豌豆米", unitPrice = 1190))
+        val xml = MtScaleKeyXml.buildCommandsXml(
+            listOf(
+                MtCommand(MtScaleKeyXml.CMD_ITEM, control = "Delete", dataFile = "Data_Delete.xml"),
+                MtCommand(MtScaleKeyXml.CMD_ITEM, control = "Update", dataFile = "Data_Item.xml", clearData = false),
+            ),
+        )
+        val doc = parseXml(xml)
+        val controls = doc.getElementsByTagName("Control")
+        assertEquals("Delete", controls.item(0).textContent)
+        assertEquals("Update", controls.item(1).textContent)
+        // ClearData=true 会清空整张 PLU 表，常规下发必须全程 false
+        val clears = doc.getElementsByTagName("ClearData")
+        assertEquals(2, clears.length)
+        assertEquals("false", clears.item(0).textContent)
+        assertEquals("false", clears.item(1).textContent)
+        val del = MtScaleKeyXml.buildDeleteDataXml(items)
+        assertTrue(del.contains("<Item><PLU>250</PLU></Item>"))
     }
 }

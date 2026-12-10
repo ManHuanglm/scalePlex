@@ -51,6 +51,8 @@ class AclasDriver(
                 online = info.online,
                 model = info.deviceName.ifBlank { device.model.ifBlank { "ACLAS" } },
                 firmware = "",
+                channel = if (info.online) "AclasSDK" else "",
+                channelDetail = "GetDevicesInfo 设备探测",
             )
         }
     }

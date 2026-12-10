@@ -86,7 +86,7 @@ fun DeployView(state: AppState, refresh: MutableState<Int>) {
         )
         state.upsertDeployTask(task)
         state.addDeployLog("新建任务：$name（${plus.size} 条，${targets.size} 台秤）", DeployLogTone.Send)
-        scope.launch {
+        val job = scope.launch {
             val ticker = launch {
                 var p = 0f
                 while (isActive && p < 0.9f) {
@@ -122,6 +122,7 @@ fun DeployView(state: AppState, refresh: MutableState<Int>) {
             )
             refresh.value++
         }
+        state.registerDeployJob(job)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -148,6 +149,11 @@ fun DeployView(state: AppState, refresh: MutableState<Int>) {
             }
             ToolbarSpacer()
             M3Button(tr("deploy.newTask"), onClick = { showNewTask = true })
+            M3Button(tr("ops.deploy.stop"), tone = BtnTone.Ghost, onClick = {
+                val n = state.cancelDeployJobs()
+                state.addDeployLog("已停止 $n 个正在执行的下发任务", DeployLogTone.Warn)
+                refresh.value++
+            })
             M3Button(tr("deploy.retryFailed"), tone = BtnTone.Warn, onClick = {
                 val failed = state.deployTasks.filter { it.status == DeployTaskStatus.Partial }
                 if (failed.isEmpty()) {

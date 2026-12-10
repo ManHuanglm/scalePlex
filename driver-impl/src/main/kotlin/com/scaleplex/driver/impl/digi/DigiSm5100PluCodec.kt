@@ -99,6 +99,9 @@ object DigiSm5100PluCodec {
         if (data.size < STRUCT_SIZE) return null
         val pluNo = getInt(data, OFF_PLU_NO)
         if (pluNo <= 0) return null
+        // 空槽标记（真机删除 PLU 后显露 ~999997）：桥接脚本已 break，这里再兜一道，
+        // 避免 0 号记录兜底读取时把系统标记当成商品
+        if (pluNo >= 999900) return null
         val commodity = readTextEntries(data, OFF_COMMODITY, 4)
         val ingredients = readTextEntries(data, OFF_INGREDIENT, 15)
         val spMessages = readTextEntries(data, OFF_SP_MESSAGE, 30)

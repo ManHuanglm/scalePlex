@@ -3,6 +3,7 @@ package com.scaleplex.driver.impl.yousheng
 import com.scaleplex.communication.CommEventBus
 import com.scaleplex.communication.Transport
 import com.scaleplex.communication.TransportFactory
+import com.scaleplex.core.model.BatchError
 import com.scaleplex.core.model.BatchResult
 import com.scaleplex.core.model.PluItem
 import com.scaleplex.core.model.ScaleBrand
@@ -12,27 +13,23 @@ import com.scaleplex.driver.api.AbstractScaleDriver
 import com.scaleplex.driver.api.ScaleStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.concurrent.TimeUnit
-import kotlin.math.roundToInt
-import kotlin.math.roundToLong
+import java.time.LocalDateTime
 
 /**
- * 友声 YouSheng 条码秤驱动（真机校准 2026-11-27 @192.168.3.189:33571）。
+ * 友声 YouSheng 条码秤驱动 —— **原生 TXT 协议**实现（零 DLL 依赖）。
  *
- * 全部功能经官方 32 位 JHScale.dll（TXT-MODE 二次开发库）桥接：内置
- * [YouShengBridge.exe](C# P/Invoke，CWD=工具目录)，命令行 + NDJSON 文件交互，退出码 0 = 成功：
- * - `probe`：快速在线探测（JH_Connect 短超时 + IsConnected）；
- * - `gettime` / `settime`：时间读写（真机验证；GetTime 返回码不可靠，返回 0 时间也对）；
- * - `setplu`：PLU 批量下发（SetFirstPLU + SetNextPLU 缓存 + SetPLU 提交，真机验证）；
- * - `getplu`：PLU 回收（GetPLU(0) + GetFirstPLU + GetNextPLU；实测本秤固件上传类命令
- *   未开放，恒返回空——保留官方路径，待秤端确认"上传商品资料"模式）；
- * - `clearplu [id]`：PLU 删除/清空（id=0 或缺省清空全部，未真机验证）；
- * - `getreport` / `clearreport`：流水回收/清空（同属上传类，未真机验证）。
+ * 通讯口 **33581**（真机 192.168.3.189 标定）。33571 也能 TCP 连上但不解析协议，
+ * 早期按它标定导致"软件显示下发成功、秤里没有商品"——现在在线判定走真实握手，
+ * 且所有写操作都回读校验，这类假成功无法再发生。
  *
- * 实秤 TCP 通讯口 = 33571（全端口扫描 + JH_Connect 连通验证标定；DLL 内置默认 33581，
- * 33582 = PC 监听等秤主动连接口，33583/33584 = UDP 搜索广播口）。
- * 旧自研帧协议（YouShengProtocol）未获真机应答，已废弃删除。
+ * 协议细节见 [YouShengTxtProtocol]（帧格式、`<整数>,<小数位数>` 数值编码、字符集声明）。
+ * 与旧实现（官方 32 位 JHScale.dll + YouShengBridge.exe 子进程）相比：
+ * - 不再需要 `tools/yousheng` 工具目录、不受 32 位进程限制，Linux/macOS 也能跑；
+ * - 字符集按握手 `INA` 字段动态选择（本机 UTF-8），**中文品名不再写 GBK 造成秤面乱码**；
+ * - 回收 PLU / 读流水此前被判定为"固件未开放"，实测是端口用错——原生协议两条都能正常拿到。
+ *
+ * 会话策略：固件只允许单连接，因此每次操作新建一个短连接、用完即关；
+ * 同设备的并发由 `ScaleService` 的设备锁串行化。
  */
 class YouShengDriver(
     private val device: ScaleDevice,
@@ -40,233 +37,150 @@ class YouShengDriver(
 
     override val brand: ScaleBrand = ScaleBrand.YOUSHENG
 
+    /** 保留给接口约定／原始报文日志；实际收发由 [YouShengTxtSession] 的短连接完成。 */
     override val transport: Transport =
         TransportFactory.create(device, CommEventBus())
 
-    override suspend fun getStatus(): Result<ScaleStatus> = withContext(Dispatchers.IO) {
-        runCatching {
-            execBridge(listOf(CMD_PROBE, target()), PROBE_TIMEOUT_MS)
-            ScaleStatus(online = true, model = device.model)
-        }
+    /** 原生协议上传类命令可用（回收 PLU / 读流水），UI 不再提示"本机型不支持上传"。 */
+    override val supportsUpload: Boolean = true
+
+    /** 在线判定 = 真实协议握手（`UPL INF` → `END INF`），不是 TCP connect。 */
+    override suspend fun getStatus(): Result<ScaleStatus> = runCatching {
+        val info = session { it.info }
+        ScaleStatus(
+            online = true,
+            model = info.model.ifBlank { device.model },
+            firmware = info.firmware,
+            channel = "TXT:${device.port}",
+            channelDetail = "原生 TXT 协议 info 握手成功",
+        )
     }
+
+    /** 会话即连即断，connect 语义化为"探测一次"。 */
+    override suspend fun connect(): Result<Unit> = getStatus().map { }
+
+    override suspend fun disconnect(): Result<Unit> = Result.success(Unit)
 
     override suspend fun downloadPlu(plu: PluItem): Result<Unit> =
         downloadPluBatch(listOf(plu)).map { }
 
     /**
-     * PLU 批量下发：NDJSON 临时文件一次提交（SetFirstPLU → SetNextPLU×N → SetPLU）。
-     * 字段映射：ID=pluNo、Text1=品名(GBK)、Price=分→元、Class=部门；Unit/Label1/PS_SD
-     * 由桥接侧取默认值（1）。
+     * PLU 批量下发 + **回读校验**。
+     *
+     * 协议对下发没有 ACK（这是"假成功"的根源），因此在**新会话**里把秤内 PLU 全量读回，
+     * 逐个比对本次货号；缺一条就在 [BatchResult.errors] 里点名，绝不上报成功。
      */
-    override suspend fun downloadPluBatch(list: List<PluItem>): Result<BatchResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (list.isEmpty()) return@runCatching BatchResult.ok(0)
-            val inFile = tempFile("yousheng-plu-in")
-            inFile.writeText(list.joinToString("\n") { pluJson(it) }, Charsets.UTF_8)
-            execBridge(listOf(CMD_SET_PLU, target(), inFile.absolutePath), DOWNLOAD_TIMEOUT_MS)
+    override suspend fun downloadPluBatch(list: List<PluItem>): Result<BatchResult> = runCatching {
+        if (list.isEmpty()) return@runCatching BatchResult.ok(0)
+        val lines = list.map(YouShengTxtProtocol::encodePlu)
+        session { it.writePlus(lines) }
+
+        // 回读校验（协议安全前提）：同一 TCP 会话是严格的「请求-应答」，不能在同一 socket 上
+        // 并发发多个 readPlu —— 应答会串包。因此只做两种安全策略：
+        //  · 小批量：逐条按货号回读（单条 ~70ms）
+        //  · 大批量：一次 readPlu(0) 取全量再本地比对，把 N 次往返压成 1 次
+        //    （976 条约 68s → 一次约 23s），且不引入并发连接（友声固件单连接）。
+        val found: Map<Int, List<PluItem>> = if (list.size >= 24) {
+            session { s -> s.readPlus().groupBy { it.pluNo } }
+        } else {
+            session { s -> list.map { it.pluNo to s.readPlu(it.pluNo) } }.toMap()
+        }
+        val missing = list.filter { found[it.pluNo].isNullOrEmpty() }
+        if (missing.isEmpty()) {
+            log.info("YouSheng 下发 {} 条，逐条回读校验通过", list.size)
             BatchResult.ok(list.size)
+        } else {
+            log.warn("YouSheng 下发 {} 条，回读缺 {}", list.size, missing.map { it.pluNo })
+            BatchResult(
+                total = list.size,
+                success = list.size - missing.size,
+                failed = missing.size,
+                errors = missing.map {
+                    BatchError(deviceId = device.id, pluNo = it.pluNo, message = "秤内回读不到该货号（下发未落库）")
+                },
+            )
         }
     }
 
-    /** PLU 回收：官方 getplu 路径；固件未开放上传时返回空列表（桥接 exit=0）。 */
-    override suspend fun uploadPlu(): Result<List<PluItem>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val outFile = tempFile("yousheng-plu-out")
-            execBridge(listOf(CMD_GET_PLU, target(), outFile.absolutePath), UPLOAD_TIMEOUT_MS)
-            outFile.readText(Charsets.UTF_8).lineSequence().mapNotNull(::parsePluJson).toList()
-        }
+    /** PLU 回收（`UPL PLU 0`，真机 16~18 条正常）。 */
+    override suspend fun uploadPlu(): Result<List<PluItem>> = runCatching {
+        session { it.readPlus() }
     }
 
-    override suspend fun deletePlu(pluNo: Int): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            execBridge(listOf(CMD_CLEAR_PLU, target(), pluNo.toString()), PROBE_TIMEOUT_MS)
-            Unit
-        }
+    /** 删除单个 PLU，并按货号回读确认已消失。 */
+    override suspend fun deletePlu(pluNo: Int): Result<Unit> = runCatching {
+        session { it.deletePlu(pluNo) }
+        val still = session { s -> s.readPlu(pluNo).isNotEmpty() }
+        check(!still) { "删除后秤内仍能读到 PLU $pluNo" }
     }
 
-    override suspend fun deleteAllPlu(): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            execBridge(listOf(CMD_CLEAR_PLU, target()), PROBE_TIMEOUT_MS)
-            Unit
-        }
+    /** 清空秤内全部 PLU，并回读确认。 */
+    override suspend fun deleteAllPlu(): Result<Unit> = runCatching {
+        session { it.deletePlu(0) }
+        val left = session { s -> s.readPlus().size }
+        check(left == 0) { "清空后秤内仍有 $left 条 PLU" }
     }
 
-    override suspend fun syncTime(): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            // 实测 settime 全程 ~17s（DLL 内部等秤端 ACK 重试），进程超时单独放宽
-            execBridge(listOf(CMD_SET_TIME, target()), SET_TIME_TIMEOUT_MS)
-            Unit
+    /** 校时：写入后回读，偏差需在 120s 内。 */
+    override suspend fun syncTime(): Result<Unit> = runCatching {
+        val now = LocalDateTime.now()
+        val readBack = session { s ->
+            s.writeTime(now)
+            s.readTime(READ_TIME_TIMEOUT_MS)
+        } ?: error("校时后回读时间为空")
+        val scaleTime = toLocalDateTime(readBack)
+        check(YouShengTxtProtocol.closeEnough(scaleTime, now)) {
+            "校时回读偏差过大：秤端 $scaleTime，本机 $now"
         }
+        log.info("YouSheng 校时完成：秤端 {} 本机 {}", scaleTime, now)
     }
 
-    /** 读秤内时间：解析桥接输出 `time=yyyy-MM-dd HH:mm:ss` 行。 */
-    override suspend fun readTime(): Result<java.time.LocalDateTime> = withContext(Dispatchers.IO) {
-        runCatching {
-            val output = execBridge(listOf(CMD_GET_TIME, target()), PROBE_TIMEOUT_MS)
-            val m = TIME_REGEX.find(output) ?: error("友声读时间失败：输出未含时间行\n${output.take(200)}")
-            val (y, mo, d, h, mi, s) = m.destructured
-            java.time.LocalDateTime.of(y.toInt(), mo.toInt(), d.toInt(), h.toInt(), mi.toInt(), s.toInt())
-        }
+    /** 读秤内时间。 */
+    override suspend fun readTime(): Result<LocalDateTime> = runCatching {
+        val t = session { it.readTime(READ_TIME_TIMEOUT_MS) } ?: error("友声读时间失败：应答无 TIM 行")
+        toLocalDateTime(t)
     }
 
-    override suspend fun readTradeLog(): Result<List<TradeRecord>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val outFile = tempFile("yousheng-report-out")
-            execBridge(listOf(CMD_GET_REPORT, target(), outFile.absolutePath), UPLOAD_TIMEOUT_MS)
-            outFile.readText(Charsets.UTF_8).lineSequence().mapNotNull(::parseReportJson).toList()
-        }
+    /** 读流水（`UPL REP 1`，真机 20+ 条正常）。 */
+    override suspend fun readTradeLog(): Result<List<TradeRecord>> = runCatching {
+        session { it.readReports() }
     }
 
-    override suspend fun clearTradeLog(): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            execBridge(listOf(CMD_CLEAR_REPORT, target()), PROBE_TIMEOUT_MS)
-            Unit
-        }
+    /** 清空流水，并回读确认。 */
+    override suspend fun clearTradeLog(): Result<Unit> = runCatching {
+        session { it.clearReports() }
+        val left = session { s -> s.readReports().size }
+        check(left == 0) { "清空后秤内仍有 $left 条流水" }
     }
 
-    // ---- 桥接交互 ----
+    // ---- 会话 ----
 
-    /** ip:port 目标串（port 未配置时回退品牌默认端口 33571）。 */
-    private fun target(): String = device.ip + ":" + effectivePort()
+    /**
+     * 打开一个短连接会话执行 [block]，结束后必定关闭。
+     * 固件单连接限制下，一个会话只做一件事，避免心跳/下发互相踩连接。
+     */
+    private suspend fun <T> session(block: (YouShengTxtSession) -> T): T = withContext(Dispatchers.IO) {
+        val s = YouShengTxtSession(device.ip, effectivePort())
+        try {
+            s.open()
+            block(s)
+        } catch (e: Exception) {
+            log.debug("YouSheng 会话失败 {}:{} - {}", device.ip, effectivePort(), e.message)
+            throw e
+        } finally {
+            s.close()
+        }
+    }
 
     private fun effectivePort(): Int = device.port.takeIf { it > 0 } ?: ScaleBrand.YOUSHENG.defaultPort
 
-    /**
-     * 运行桥接命令（CWD = 工具目录，JHScale.dll 依赖工作目录定位自身与 ini）。
-     * exit != 0 抛异常，消息取输出末行（RESULT=... / 具体错误）。
-     */
-    private fun execBridge(args: List<String>, timeoutMs: Long): String {
-        val toolsDir = locateToolsDir() ?: error(
-            "友声工具目录未找到（需 JHScale.dll + YouShengBridge.exe，" +
-                "可用系统属性 $TOOLS_PATH_PROPERTY 指定）",
-        )
-        val proc = ProcessBuilder(listOf(File(toolsDir, BRIDGE_EXE).absolutePath) + args)
-            .directory(toolsDir)
-            .redirectErrorStream(true)
-            .start()
-        if (!proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
-            proc.destroyForcibly()
-            error("友声桥接超时 (${timeoutMs}ms): ${args.firstOrNull()}")
-        }
-        val output = proc.inputStream.readBytes().toString(Charsets.UTF_8)
-        val exit = proc.exitValue()
-        log.info("YouSheng bridge {}: exit={} {}", args.take(2), exit, output.take(200))
-        check(exit == 0) {
-            "友声桥接执行失败 (exit=$exit): " +
-                (output.lineSequence().lastOrNull { it.isNotBlank() } ?: output.take(120))
-        }
-        return output
-    }
-
-    /** 工具目录：系统属性 scaleplex.yousheng.tools → data/tools/yousheng（ToolsDeployer 释放）→ 原厂目录。 */
-    private fun locateToolsDir(): File? {
-        System.getProperty(TOOLS_PATH_PROPERTY, "").takeIf { it.isNotBlank() }
-            ?.let { return File(it) }
-        val dataDir = System.getProperty(DATA_DIR_PROPERTY, "").takeIf { it.isNotBlank() }
-            ?: (System.getProperty("user.home") + File.separator + ".scaleplex")
-        val deployed = File(File(dataDir), "tools${File.separator}yousheng")
-        if (File(deployed, BRIDGE_EXE).exists()) return deployed
-        return DEFAULT_TOOLS_DIR.takeIf { File(it, BRIDGE_EXE).exists() }?.let(::File)
-    }
-
-    private fun tempFile(suffix: String): File = File.createTempFile("scaleplex-$suffix", ".ndjson").apply {
-        deleteOnExit()
-    }
-
-    // ---- NDJSON 编解码（与 YouShengBridge.cs 的 ParsePlu / PluJson 对应） ----
-
-    /** PluItem → 桥接 setplu 输入行；价格为分 → 元两位小数。 */
-    internal fun pluJson(plu: PluItem): String {
-        val price = java.math.BigDecimal(plu.unitPrice).movePointLeft(2).toPlainString()
-        return buildString {
-            append("{\"ID\": ").append(plu.pluNo)
-            append(", \"Price\": ").append(price)
-            append(", \"Class\": ").append(plu.mainGroup)
-            append(", \"Unit\": ").append(if (plu.weightFlag == 1) COUNT_UNIT else WEIGH_UNIT)
-            append(", \"Text1\": \"").append(escape(plu.displayName)).append("\"")
-            append("}")
-        }
-    }
-
-    /** 桥接 getplu 输出行 → PluItem（Price 元 → 分取整；固件不回条码/保质期，留空）。 */
-    internal fun parsePluJson(line: String): PluItem? {
-        if (!line.contains("\"ID\"")) return null
-        val id = numField(line, "ID")?.toInt() ?: return null
-        val price = numField(line, "Price")?.toDoubleOrNull() ?: 0.0
-        return PluItem(
-            pluNo = id,
-            name = strField(line, "Text1") ?: "",
-            weightFlag = if ((numField(line, "Unit")?.toInt() ?: WEIGH_UNIT) == COUNT_UNIT) 1 else 0,
-            mainGroup = numField(line, "Class")?.toInt() ?: 0,
-            unitPrice = (price * 100).roundToLong(),
-        )
-    }
-
-    /** 桥接 getreport 输出行 → TradeRecord（Count 视为 kg 换算克；金额元 → 分）。 */
-    internal fun parseReportJson(line: String): TradeRecord? {
-        if (!line.contains("\"FID\"")) return null
-        val dt = strField(line, "dt") ?: return null
-        return TradeRecord(
-            recordNo = numField(line, "FID")?.toLong() ?: 0L,
-            timestamp = runCatching { kotlinx.datetime.LocalDateTime.parse(dt.replace(' ', 'T')) }.getOrNull(),
-            pluNo = numField(line, "PLU")?.toInt() ?: 0,
-            unitPrice = ((numField(line, "UnitPrice")?.toDoubleOrNull() ?: 0.0) * 100).roundToLong(),
-            amount = ((numField(line, "Price")?.toDoubleOrNull() ?: 0.0) * 100).roundToLong(),
-            weight = ((numField(line, "Count")?.toDoubleOrNull() ?: 0.0) * 1000).roundToInt(),
-            operator = numField(line, "SID") ?: "",
-        )
-    }
-
-    private fun escape(s: String): String =
-        s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "").replace("\n", "")
-
-    private fun numField(line: String, key: String): String? =
-        Regex("\"$key\"\\s*:\\s*(-?[\\d.]+)").find(line)?.groupValues?.get(1)
-
-    private fun strField(line: String, key: String): String? =
-        Regex("\"$key\"\\s*:\\s*\"([^\"]*)\"").find(line)?.groupValues?.get(1)
+    private fun toLocalDateTime(p: List<Int>): LocalDateTime =
+        LocalDateTime.of(p[0], p[1], p[2], p[3], p[4], p[5])
 
     companion object {
         private val log = org.slf4j.LoggerFactory.getLogger(YouShengDriver::class.java)
 
-        private const val BRIDGE_EXE = "YouShengBridge.exe"
-
-        /** 友声工具目录系统属性（覆盖 ToolsDeployer 释放目录）。 */
-        const val TOOLS_PATH_PROPERTY = "scaleplex.yousheng.tools"
-
-        private const val DATA_DIR_PROPERTY = "scaleplex.data.dir"
-
-        /** 开发期默认：友声原厂 TXT-MODE 工具目录（真机验证环境）。 */
-        private const val DEFAULT_TOOLS_DIR =
-            "F:\\电子称常用软件\\友声\\二次开发工具\\TXT-MODE(二次开发工具,仅发送,调用模式)"
-
-        private const val CMD_PROBE = "probe"
-        private const val CMD_GET_TIME = "gettime"
-        private const val CMD_SET_TIME = "settime"
-        private const val CMD_GET_PLU = "getplu"
-        private const val CMD_SET_PLU = "setplu"
-        private const val CMD_CLEAR_PLU = "clearplu"
-        private const val CMD_GET_REPORT = "getreport"
-        private const val CMD_CLEAR_REPORT = "clearreport"
-
-        /** 桥接 PLU Unit 字段：1 = 计重，0 = 计数（本秤实测默认 1 正常下发）。 */
-        internal const val WEIGH_UNIT = 1
-        internal const val COUNT_UNIT = 0
-
-        /** 探测/时间读/删除类命令进程超时上限（进程冷启动 + DLL 握手/收包等待；离线 ~3s、
-         *  在线 probe 实测 ~9s，gettime 在连续操作后受秤端连接限流可达 ~20s，取 30s 兜底）。 */
-        private const val PROBE_TIMEOUT_MS = 30_000L
-
-        /** 校时命令进程超时（JH_SetTime 内部等秤端 ACK 重试，实测 ~17s）。 */
-        private const val SET_TIME_TIMEOUT_MS = 30_000L
-
-        /** PLU 下发超时（SetPLU 提交逐条网络往返，按数百条留量）。 */
-        private const val DOWNLOAD_TIMEOUT_MS = 120_000L
-
-        /** 回收类命令超时（上传会话逐条读取，对齐容大 180s 留量）。 */
-        private const val UPLOAD_TIMEOUT_MS = 180_000L
-
-        private val TIME_REGEX =
-            Regex("time=(\\d{4})-(\\d{2})-(\\d{2}) (\\d{2}):(\\d{2}):(\\d{2})")
+        /** 读时间应答超时（真机 ~60ms，留足慢包余量）。 */
+        private const val READ_TIME_TIMEOUT_MS = 8000
     }
 }

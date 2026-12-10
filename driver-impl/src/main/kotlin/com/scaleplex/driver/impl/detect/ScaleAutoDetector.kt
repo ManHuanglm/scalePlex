@@ -7,6 +7,7 @@ import com.scaleplex.core.model.ScaleDevice
 import com.scaleplex.driver.api.ScaleDetection
 import com.scaleplex.driver.impl.aclas.AclasBridge
 import com.scaleplex.driver.impl.aclas.AclasDriver
+import com.scaleplex.driver.impl.bailunsi.BlsProtocol
 import com.scaleplex.driver.impl.dahua.DahuaTcpDriver
 import com.scaleplex.driver.impl.digi.DigiEtpFtpClient
 import com.scaleplex.driver.impl.digi.DigiSm5100Bridge
@@ -32,14 +33,16 @@ import java.net.Socket
  * 探测顺序（从轻到重，外部工具未配置的自动跳过）：
  * 1. 寺冈 ETP 族（SM-120）：FTP 21 可 admin 登录（无需外部工具）；
  * 2. 寺冈 b 族（SM-110N/SM-5100）：SMScaleAPI ConnectScale（端口 = 2000 + IP 尾段）；
- * 3. 友声：JHScale 桥接连接 TCP 33571（2026-11-27 标定端口）；
- * 4. 大华：TCP 4001 任意应答（友声未命中时兜底）；
- * 5. 托利多：TCP 3001 预检 + ScaleKey CheckOnline（按 ScaleType 候选逐个尝试）；
- * 6. 顶尖：AclasSDK GetDevicesInfo（设备名即型号）；
- * 7. 凯士：TCP 20304 端口指纹（CAS 默认端口，CL 族私有协议无公开规范）；
- * 8. 容大：TCP 9100/25/110/143 端口组指纹（RLS1000 传秤走 UDP 5001 无应答，TCP 指纹替代）；
- * 9. 辉宏：UDP 1111 状态帧 ACK（协议待真机校准，尽力探测）；
- * 10. 寺冈 8442 族：TWS.exe RDR（秤号候选 = IP 尾段 / 1，最后手段）。
+ * 3. 佰伦斯/佰仕特：BLS UDP 5002 真实握手帧（275B 开场 → 19B ACK）；
+ *    **必须排在大华 4001 端口指纹之前**——BLS 秤也开放 TCP 4001，否则会被误判成大华；
+ * 4. 友声：JHScale 真实握手（getinfo → UPL.INF 往返），端口 33581（数据口）/ 33571（旧标定）；
+ * 5. 大华：TCP 4001 任意应答（友声未命中时兜底）；
+ * 6. 托利多：TCP 3001 预检 + ScaleKey CheckOnline（按 ScaleType 候选逐个尝试）；
+ * 7. 顶尖：AclasSDK GetDevicesInfo（设备名即型号）；
+ * 8. 凯士：TCP 20304 端口指纹（CAS 默认端口，CL 族私有协议无公开规范）；
+ * 9. 容大：TCP 9100/25/110/143 端口组指纹（RLS1000 传秤走 UDP 5001 无应答，TCP 指纹替代）；
+ * 10. 辉宏：UDP 1111 状态帧 ACK（协议待真机校准，尽力探测）；
+ * 11. 寺冈 8442 族：TWS.exe RDR（秤号候选 = IP 尾段 / 1，最后手段）。
  *
  * 全部未命中返回 null（设备离线、端口未开放或外部工具未配置）。
  */
@@ -53,11 +56,14 @@ object ScaleAutoDetector {
     /** 单端口 TCP 连通性探测超时。 */
     private const val PORT_PROBE_TIMEOUT_MS = 1500
 
-    /** 大华默认端口（4001；友声已标定独立端口 33571，此口仅作大华指纹）。 */
+    /** 大华默认端口（4001；友声走 33581/33571 数据口，此口仅作大华指纹）。 */
     private const val DAHUA_YOUSHENG_PORT = 4001
 
-    /** 友声 JH 族 TCP 通讯口（真机校准 2026-11-27；DLL 内置默认 33581，实秤为 33571）。 */
-    private const val YOUSHENG_DEFAULT_PORT = 33571
+    /**
+     * 友声 JH 族候选端口：33581 = 数据口（TXT 协议，真机校准 2026-11-30）；
+     * 33571 = 早期误标定端口（TCP 能连上但不解析协议，写 PLU 会静默丢失），仅作兼容兜底。
+     */
+    private val YOUSHENG_PORTS = listOf(33581, 33571)
 
     /** 托利多 ScaleKey 设备端口。 */
     private const val MT_DEFAULT_PORT = 3001
@@ -67,6 +73,9 @@ object ScaleAutoDetector {
 
     /** 辉宏 UDP 默认端口（ScaleBrand 占位值）。 */
     private const val HIHONG_DEFAULT_PORT = 1111
+
+    /** 佰伦斯 BLS 探测超时（两次重试，单次 700ms，避免拖慢整体识别）。 */
+    private const val BLS_PROBE_TIMEOUT_MS = 700
 
     /** 寺冈 ETP 族 FTP 端口。 */
     private const val DIGI_ETP_FTP_PORT = 21
@@ -99,16 +108,16 @@ object ScaleAutoDetector {
                 MT_DEFAULT_PORT,
                 ACLAS_DEFAULT_PORT,
                 DAHUA_YOUSHENG_PORT,
-                YOUSHENG_DEFAULT_PORT,
                 CAS_DEFAULT_PORT,
                 9100, 25, 110, 143,
                 2000 + lastSegment,
-            ),
+            ) + YOUSHENG_PORTS,
         )
         log.info("detect {}: openPorts={}", trimmed, ports)
 
         detectDigiEtp(trimmed, ports)
             ?: detectDigiB(trimmed, lastSegment, ports)
+            ?: detectBailunsi(trimmed)
             ?: detectYouShengOrDahua(trimmed, ports)
             ?: detectMettler(trimmed, ports)
             ?: detectAclas(trimmed, ports)
@@ -128,33 +137,47 @@ object ScaleAutoDetector {
         return ScaleDetection(ScaleBrand.DIGI, "SM-120", null, CommType.TCP, "FTP 21 可登录（ETP 族）")
     }
 
-    /** 寺冈 b 族：SMScaleAPI ConnectScale 探测（端口 = 2000 + IP 尾段），需寺冈工具目录。 */
+    /** 寺冈 b 族：b 族专用端口（2000 + IP 尾段）TCP 可连即命中，无需加载 32 位 DLL。 */
     private suspend fun detectDigiB(ip: String, lastSegment: Int, openPorts: Set<Int>): ScaleDetection? {
         val port = 2000 + lastSegment
-        if (port !in openPorts || !DigiSm5100Bridge.isConfigured()) return null
-        val connected = runCatching {
-            DigiSm5100Bridge.execute(ip, DigiSm5100Bridge.Mode.PROBE, timeoutMs = 20_000).connected
-        }.getOrDefault(false)
+        if (port !in openPorts) return null
+        val connected = runCatching { DigiSm5100Bridge.probeTcp(ip).connected }.getOrDefault(false)
         if (!connected) return null
         return ScaleDetection(
             ScaleBrand.DIGI, "SM-110N", null, CommType.TCP,
-            "SMScaleAPI 连接成功（b 族，端口 $port）",
+            "b 族端口 $port 可连（TCP 探测）",
         )
     }
 
     /**
-     * 友声 / 大华：友声先经 JHScale 桥接探测 33571（2026-11-27 标定端口），再大华 4001 任意应答兜底。
+     * 佰伦斯 / 佰仕特 BLS 族：UDP 5002 真实协议握手（275B 开场帧 → 19B ACK，真机标定）。
+     * 该秤同时开放 TCP 4001（会被大华端口指纹误命中），因此本探测排在大华之前。
+     */
+    private suspend fun detectBailunsi(ip: String): ScaleDetection? {
+        val online = runCatching {
+            BlsProtocol.probe(ip, BlsProtocol.DEFAULT_PORT, BLS_PROBE_TIMEOUT_MS)
+        }.getOrDefault(false)
+        if (!online) return null
+        return ScaleDetection(
+            ScaleBrand.BAILUNSI, "TLB150A", BlsProtocol.DEFAULT_PORT, CommType.UDP,
+            "BLS UDP 5002 握手帧 19B ACK（佰伦斯/佰仕特）",
+        )
+    }
+
+    /**
+     * 友声 / 大华：友声按 [YOUSHENG_PORTS] 逐口做 **TXT 协议握手**（不是 TCP connect——
+     * 33571 能连但不认协议，会导致"识别成功但下发无效"），再大华 4001 任意应答兜底。
      */
     private suspend fun detectYouShengOrDahua(ip: String, openPorts: Set<Int>): ScaleDetection? {
-        if (YOUSHENG_DEFAULT_PORT in openPorts) {
-            val youShengDev = tempDevice(ip, YOUSHENG_DEFAULT_PORT, ScaleBrand.YOUSHENG, CommType.TCP)
-            val youShengOnline = runCatching {
-                YouShengDriver(youShengDev).getStatus().getOrNull()?.online == true
-            }.getOrDefault(false)
-            if (youShengOnline) {
+        for (port in YOUSHENG_PORTS) {
+            if (port !in openPorts) continue
+            val dev = tempDevice(ip, port, ScaleBrand.YOUSHENG, CommType.TCP)
+            val status = runCatching { YouShengDriver(dev).getStatus().getOrNull() }.getOrNull()
+            if (status?.online == true) {
+                val model = status.model.takeIf { it.isNotBlank() } ?: ""
                 return ScaleDetection(
-                    ScaleBrand.YOUSHENG, "", YOUSHENG_DEFAULT_PORT, CommType.TCP,
-                    "JHScale 桥接连接成功（33571）",
+                    ScaleBrand.YOUSHENG, model, port, CommType.TCP,
+                    "TXT 协议握手成功（$port${if (model.isNotBlank()) " · $model" else ""}）",
                 )
             }
         }

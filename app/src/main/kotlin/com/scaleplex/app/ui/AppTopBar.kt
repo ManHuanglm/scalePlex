@@ -143,7 +143,7 @@ fun AppTopBar(
                         text = tr("tab.deploy"),
                         tone = BtnTone.Primary,
                         onClick = {
-                            state.selectedTab = 4
+                            state.selectedTab = com.scaleplex.app.Tabs.DEPLOY
                             refresh.value++
                         },
                     )

@@ -21,6 +21,14 @@ interface IScaleDriver {
     /** Underlying transport; the service layer sets this before connecting. */
     val transport: Transport
 
+    /**
+     * 秤端是否支持"上传类"命令（回收 PLU / 读取流水）。
+     *
+     * 少数固件（友声 JH 系列）只接受下发，上传命令返回成功但恒为空集：此时"0 条"不代表
+     * 秤上没有数据，而是本机型不支持回收。UI 据此区分两种含义，避免误判。
+     */
+    val supportsUpload: Boolean get() = true
+
     suspend fun connect(): Result<Unit>
     suspend fun disconnect(): Result<Unit>
 

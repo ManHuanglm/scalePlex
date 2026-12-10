@@ -20,4 +20,7 @@ data class DeviceRuntime(
     val model: String = "",
     val firmware: String = "",
     val lastSeen: Long = 0,
+    /** 最近一次在线判定通道（见 [com.scaleplex.driver.api.ScaleStatus.channel]）。 */
+    val channel: String = "",
+    val channelDetail: String = "",
 )

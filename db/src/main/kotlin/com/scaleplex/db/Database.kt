@@ -42,8 +42,11 @@ class Database(private val dbFile: File) : AutoCloseable {
             if (userVersion < 3) SchemaV3.apply(c)
             if (userVersion < 4) SchemaV4.apply(c)
             if (userVersion < 5) SchemaV5.apply(c)
+            if (userVersion < 6) SchemaV6.apply(c)
+            if (userVersion < 7) SchemaV7.apply(c)
+            if (userVersion < 8) SchemaV8.apply(c)
             SchemaV1.seedDefaults(c)
-            c.createStatement().use { it.executeUpdate("PRAGMA user_version = 5") }
+            c.createStatement().use { it.executeUpdate("PRAGMA user_version = 8") }
             c.commit()
         } catch (t: Throwable) {
             c.rollback()

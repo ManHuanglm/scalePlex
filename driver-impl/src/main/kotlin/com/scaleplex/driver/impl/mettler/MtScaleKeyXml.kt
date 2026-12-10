@@ -32,15 +32,58 @@ object MtScaleKeyXml {
     private const val UOM_KGM = "KGM"
     private const val UOM_PCS = "PCS"
 
-    private val xmlEscapes = mapOf("&" to "&amp;", "<" to "&lt;", ">" to "&gt;", "\"" to "&quot;")
+    private val xmlEscapes = mapOf("&" to "&amp;", "<" to "&lt;", ">" to "&gt;")
 
+    /**
+     * 文本节点转义。**不能**把 `"` 转成 `&quot;`：
+     * MTScaleKey 的 XML 解析器不解码文本节点里的实体，会把 `&quot;` 原样写进秤里
+     * （真机 .233 上 3 条带引号的品名被写成 `&quot;椰青9个装...`，2026-11-30）。
+     * 文本节点只需转义 & / < / >，引号只在属性值里才需要转义。
+     */
     fun escape(value: String): String {
         var s = value
         xmlEscapes.forEach { (k, v) -> s = s.replace(k, v) }
         return s
     }
 
+    /** 属性值转义（引号必须转义，避免属性提前闭合）。 */
+    fun escapeAttr(value: String): String = escape(value).replace("\"", "&quot;")
+
+    /** 回收结果里若出现 XML 实体（其它软件写入的），按标准解码。 */
+    fun unescape(value: String): String = value
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+
     fun newTaskId(): String = SimpleDateFormat("yyyyMMddHHmmssSSS", Locale.ROOT).format(Date())
+
+    /**
+     * 型号/名称 → 托利多官方 ScaleType 令牌。
+     *
+     * 现场设备名多是随手的 "bplus"/"rloo"/"bcoms"，而接口只认 bCom/bComS/bPlus/bTwin/RL00/
+     * i15/FreshBase/8442 这些大小写敏感的令牌（大小写写错会走错协议栈）。
+     */
+    fun scaleTypeOf(model: String): String {
+        val token = model.trim().substringBefore(' ').substringBefore('(').lowercase()
+        if (token.isEmpty()) return "bCom"
+        return when {
+            token.startsWith("bcoms") -> "bComS"
+            token.startsWith("bcom") -> "bCom"
+            token.startsWith("bplus") -> "bPlus"
+            token.startsWith("btwin") -> "bTwin"
+            token.startsWith("bpro") -> "bPro"
+            token.startsWith("bhigh") -> "bHigh"
+            token.startsWith("bmobile") -> "bMobile"
+            token.startsWith("bdrive") -> "bDrive"
+            token.startsWith("rloo") || token.startsWith("rl00") -> "RL00"
+            token.startsWith("i15") -> "i15"
+            token.startsWith("freshbase") -> "FreshBase"
+            token.startsWith("8442") || token.startsWith("sm-") || token.startsWith("blackeagle") -> "8442"
+            else -> "bCom"
+        }
+    }
 
     /** Task.xml：文件方式任务入口，DataFile 指向设备列表文件。 */
     fun buildTaskXml(taskId: String, taskType: Int, deviceListFile: String): String = """
@@ -67,10 +110,10 @@ object MtScaleKeyXml {
             appendLine("  <Scale>")
             appendLine("    <DeviceID>${d.id}</DeviceID>")
             appendLine("    <ScaleNo>${d.id}</ScaleNo>")
-            appendLine("    <ScaleType>${escape(d.model.ifBlank { "bCom" })}</ScaleType>")
+            appendLine("    <ScaleType>${escape(scaleTypeOf(d.model))}</ScaleType>")
             appendLine("    <ConnectType>Network</ConnectType>")
             appendLine("    <ConnectParams>")
-            appendLine("""      <NetworkParams Type="Network" Address="${escape(d.ip)}" Port="${d.port}" />""")
+            appendLine("""      <NetworkParams Type="Network" Address="${escapeAttr(d.ip)}" Port="${d.port}" />""")
             appendLine("    </ConnectParams>")
             appendLine("    <DecimalDigits>${priceDecimals.coerceIn(0, 3)}</DecimalDigits>")
             commandFileByDevice[d.id]?.let { appendLine("    <DataFile>${it}</DataFile>") }
@@ -88,7 +131,7 @@ object MtScaleKeyXml {
             appendLine("    <CommandText>${cmd.commandText}</CommandText>")
             appendLine("    <CommandID>${cmd.commandId}</CommandID>")
             appendLine("    <Control>${cmd.control}</Control>")
-            appendLine("    <ClearData>false</ClearData>")
+            appendLine("    <ClearData>${cmd.clearData}</ClearData>")
             cmd.dataFile?.let { appendLine("    <DataFile>${it}</DataFile>") }
             appendLine("  </Command>")
         }
@@ -123,8 +166,10 @@ object MtScaleKeyXml {
             appendLine("    </Descriptions>")
             appendLine("    <ItemPrices>")
             appendLine(
-                """      <ItemPrice Index="0" UnitOfMeasureCode="$uom" UnitDes="" PriceOverrideFlag="${plu.allowMarkdown}" """ +
-                    """DiscountFlag="${plu.allowDiscount}" Quantity="0" Currency="$currency">""" +
+                // ValueTypeCode 必填：缺省时真机 .233 bCom 会接受任务（Succeeded=1）但不落价格（读回 0）
+                """      <ItemPrice Index="0" ValueTypeCode="BasePrice" UnitOfMeasureCode="$uom" UnitDes="" """ +
+                    """PriceOverrideFlag="${plu.allowMarkdown}" DiscountFlag="${plu.allowDiscount}" """ +
+                    """Quantity="0" Currency="$currency">""" +
                     "${Numbers.minorToDisplay(plu.unitPrice, priceDecimals)}</ItemPrice>",
             )
             appendLine("    </ItemPrices>")
@@ -154,6 +199,14 @@ object MtScaleKeyXml {
             appendLine("    </LabelFormats>")
             appendLine("  </Item>")
         }
+        appendLine("</Data>")
+    }
+
+    /** 删除数据 Data.xml：Item Delete/DeleteAll 用的 PLU 号列表。 */
+    fun buildDeleteDataXml(plus: List<PluItem>): String = buildString {
+        appendLine("""<?xml version="1.0" encoding="utf-8"?>""")
+        appendLine("<Data>")
+        plus.forEach { appendLine("  <Item><PLU>${it.pluNo}</PLU></Item>") }
         appendLine("</Data>")
     }
 
@@ -274,7 +327,7 @@ object MtScaleKeyXml {
                         // RL00 回收不带 Language 属性，视为请求的主语言
                         val lang = Regex("Language=\"([^\"]+)\"").find(attrs)?.groupValues?.get(1) ?: language
                         if (typeName == type && lang == language) {
-                            dm.groupValues[1].trim().takeIf { it.isNotEmpty() }
+                            unescape(dm.groupValues[1].trim()).takeIf { it.isNotEmpty() }
                         } else {
                             null
                         }
@@ -282,9 +335,12 @@ object MtScaleKeyXml {
                     .firstOrNull().orEmpty()
             val name = description("ItemName", "zho")
             val nameEn = description("ItemName", "eng")
-            val priceMatch = Regex("<ItemPrice[^>]*UnitOfMeasureCode=\"(\\w+)\"[^>]*>([\\d.]+)\\s*</ItemPrice>").find(block)
-            val uom = priceMatch?.groupValues?.get(1) ?: "KGM"
-            val priceText = priceMatch?.groupValues?.get(2) ?: "0"
+            // 注意：回收结果的 ItemPrice **不带** UnitOfMeasureCode（真机 .233 校准），
+            // 早期按 UOM 属性匹配会整条取不到 → 价格恒为 0
+            val priceMatch = Regex("<ItemPrice\\b[^>]*>([\\d.,]+)\\s*</ItemPrice>", RegexOption.DOT_MATCHES_ALL).find(block)
+            val uom = Regex("UnitOfMeasureCode=\"(\\w+)\"").find(priceMatch?.value.orEmpty())
+                ?.groupValues?.get(1) ?: "KGM"
+            val priceText = priceMatch?.groupValues?.get(1)?.replace(",", "") ?: "0"
             val minor = BigDecimal(priceText).movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
             val labelFormat = Regex("<LabelFormatID[^>]*>(\\d+)</LabelFormatID>").find(block)?.groupValues?.get(1)?.toIntOrNull() ?: 1
             // 日期元素名可变（RL00 为 DateOffset），按 Type 属性匹配、到下一个 '<' 取数字
@@ -326,6 +382,18 @@ data class MtCommand(
     val commandText: String,
     val control: String = "Update",
     val dataFile: String? = null,
+    /**
+     * 下发前是否清空数据（仅 Update/Write 有效，见接口文档 §3.3）。
+     *
+     * **危险**：这是「先把秤内**对应命令字的全部数据**清空，再下发本文件的数据」，
+     * 即整张 PLU 表会被清掉，绝不是"清空这一条记录"。真机 .233 上曾因误置 true
+     * 导致 976 条现场 PLU 被清空（2026-11-30）。
+     *
+     * 正确的覆盖姿势：同一 Task 内先 `Item Delete`（列出本批 PLU 号，删不存在的号不会报错），
+     * 再 `Item Update`（ClearData=false）。已实测：覆盖生效且其它 PLU 完好。
+     * 只有用户显式执行「清空全部商品」时才使用 Control=DeleteAll。
+     */
+    val clearData: Boolean = false,
     val commandId: String = UUID.randomUUID().toString(),
 )
 

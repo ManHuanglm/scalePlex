@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.scaleplex.app.AppState
+import com.scaleplex.app.Tabs
 import com.scaleplex.core.i18n.tr
 import com.scaleplex.core.model.CommType
 import com.scaleplex.core.model.DeviceStatus
@@ -43,13 +44,18 @@ fun ContentTabs(state: AppState, refresh: MutableState<Int>, modifier: Modifier 
                 .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp),
         ) {
             when (state.selectedTab) {
-                0 -> DashboardView(state, refresh)
-                1 -> PluPanel(state, refresh)
-                2 -> LabelPanel(state, refresh)
-                3 -> DevicesPanel(state, refresh)
-                4 -> DeployView(state, refresh)
-                5 -> ConsoleView(state, refresh)
-                6 -> ReportPanel(state, refresh)
+                Tabs.OVERVIEW -> DashboardView(state, refresh)
+                Tabs.GOODS -> PluPanel(state, refresh)
+                Tabs.LABEL -> LabelPanel(state, refresh)
+                Tabs.DEVICES -> DevicesPanel(state, refresh)
+                Tabs.TRADE -> TradePanel(state, refresh)
+                Tabs.DEPLOY -> DeployView(state, refresh)
+                Tabs.CONSOLE -> ConsoleView(state, refresh)
+                Tabs.REPORT -> ReportPanel(state, refresh)
+                Tabs.FIRMWARE -> FirmwarePanel(state, refresh)
+                Tabs.CAPTURE -> PacketDebugPanel(state, refresh)
+                Tabs.OPS -> OpsPanel(state, refresh)
+                Tabs.SETTINGS -> SettingsPanel(state, refresh)
                 else -> SettingsPanel(state, refresh)
             }
         }

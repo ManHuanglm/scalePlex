@@ -38,7 +38,12 @@ class HiHongUdpDriver(
             val ack = HiHongProtocol.parseAck(
                 transport.request(HiHongProtocol.frame(HiHongProtocol.OP_READ_STATUS)),
             )
-            ScaleStatus(online = ack is HiHongProtocol.Ack.Ok, model = device.model)
+            ScaleStatus(
+                online = ack is HiHongProtocol.Ack.Ok,
+                model = device.model,
+                channel = if (ack is HiHongProtocol.Ack.Ok) "UDP:${device.port}" else "",
+                channelDetail = "READ_STATUS 帧 ACK",
+            )
         }
     }
 

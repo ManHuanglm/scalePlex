@@ -56,7 +56,12 @@ class RongtaUdpDriver(
     override suspend fun getStatus(): Result<ScaleStatus> = withContext(Dispatchers.IO) {
         runCatching {
             val online = isUdpAlive(device.ip, device.port)
-            ScaleStatus(online = online, model = device.model.ifBlank { "RLS1000" })
+            ScaleStatus(
+                online = online,
+                model = device.model.ifBlank { "RLS1000" },
+                channel = if (online) "UDP:${device.port}" else "",
+                channelDetail = "UDP 状态帧应答",
+            )
         }
     }
 

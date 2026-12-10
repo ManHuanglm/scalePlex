@@ -90,7 +90,7 @@ fun ScaleListPanel(state: AppState, modifier: Modifier = Modifier, refresh: Muta
                 )
                 TextButton(
                     onClick = {
-                        state.selectedTab = 0
+                        state.selectedTab = com.scaleplex.app.Tabs.OVERVIEW
                         refresh.value++
                     },
                 ) { Text(tr("device.add"), fontSize = 12.sp) }

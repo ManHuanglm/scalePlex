@@ -17,6 +17,24 @@ local.properties
 # 自研工具链桥接（功能必需，随应用分发）
 !app/src/main/resources/tools/rongta/RongtaPluBridge.exe
 !app/src/main/resources/tools/yousheng/YouShengBridge.exe
+# 佰伦斯官方 BLS SDK（74KB→317KB，下发必需，随应用分发）
+!app/src/main/resources/tools/bailunsi/MUABLS.exe
+# 佰伦斯协议逆向的原始 SDK 包/解压目录不入库（本地分析资料）
+tools/bailunsi/*.zip
+tools/bailunsi/*.rar
+tools/bailunsi/sdk/
+tools/bailunsi/muabls/
+# 上位机安装包解包产物 / CHM 拆解 / 反编译中间文本（体积大且可重现）
+tools/bailunsi/setup/
+tools/bailunsi/setup_extract/
+tools/bailunsi/chm_out/
+tools/bailunsi/innoextract_bin/
+tools/bailunsi/innoextract.zip
+tools/bailunsi/*.chm
+tools/bailunsi/*_strings.txt
+tools/bailunsi/probe/*_strings.txt
+# 抓包/探针原始帧留档（本地样本，可重现）
+tools/bailunsi/probe/capture*.jsonl
 # 大华 DLL 运行时产物（不入库）
 app/src/main/resources/tools/dahua/dhip.ini
 app/src/main/resources/tools/dahua/dhplupathname.ini
@@ -40,3 +58,21 @@ __pycache__/
 
 # 本地协作数据
 .workbuddy/
+
+# 原厂固件镜像 / 抓包产物（含厂商固件二进制，只留本地不入库）
+tools/digi/img_live_*.bin
+tools/digi/img_*.bin
+tools/digi/imgdump_*.bin
+tools/digi/stor_capture.log
+tools/digi/*.img
+tools/digi/*.hex
+
+# 便携版运行数据（现场日志 / 数据库 / 品牌 DLL 副本，一律不入库）
+/data/logs/
+/data/scaleplex.db
+/data/scaleplex.db-*
+/data/tools/
+/data/backup/
+
+# 抓包载荷样本（1MB 二进制，可重现）
+tools/digi/mt_payload.bin

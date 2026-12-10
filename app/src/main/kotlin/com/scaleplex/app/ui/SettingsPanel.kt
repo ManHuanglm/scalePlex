@@ -246,8 +246,11 @@ fun SettingsPanel(state: AppState, refresh: MutableState<Int>) {
                             ToolPathRow(tr("settings.aclasTools"), cfg.aclasToolsPath) {
                                 cfg = cfg.copy(aclasToolsPath = it)
                             }
-                            ToolPathRow(tr("settings.mtLabelEditor"), cfg.mtScaleManagerPath, divider = false) {
+                            ToolPathRow(tr("settings.mtLabelEditor"), cfg.mtScaleManagerPath) {
                                 cfg = cfg.copy(mtScaleManagerPath = it)
+                            }
+                            ToolPathRow(tr("settings.digiFirmware"), cfg.digiFirmwarePath, divider = false) {
+                                cfg = cfg.copy(digiFirmwarePath = it)
                             }
                         }
                     }, right = {

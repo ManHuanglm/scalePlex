@@ -63,7 +63,12 @@ class CasClDriver(
         bridgeMutex.withLock {
             runCatching {
                 val online = probeOnline()
-                ScaleStatus(online = online, model = device.model.ifBlank { "CL5200" })
+                ScaleStatus(
+                    online = online,
+                    model = device.model.ifBlank { "CL5200" },
+                    channel = if (online) "CL-Works:20304" else "",
+                    channelDetail = "CL-Works 官方库协议探测",
+                )
             }
         }
     }

@@ -67,8 +67,13 @@ fun main() {
                 position = WindowPosition(Alignment.Center),
             ),
         ) {
-            // 最小窗口尺寸：低于该尺寸时各面板内部滚动条保证内容仍可达
-            LaunchedEffect(Unit) { window.minimumSize = Dimension(1024, 680) }
+            // 最小窗口尺寸：低于该尺寸时各面板内部滚动条保证内容仍可达；
+            // 启动时主动前置并取焦，避免被已有窗口（浏览器/编辑器）压在后面看不到
+            LaunchedEffect(Unit) {
+                window.minimumSize = Dimension(1024, 680)
+                window.toFront()
+                window.requestFocus()
+            }
             Theme(dark = state.darkMode) {
                 Surface(modifier = Modifier.fillMaxSize(), color = state.bgColor) {
                     ScalePlexApp(state)

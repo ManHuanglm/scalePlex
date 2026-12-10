@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.scaleplex.app.capture.PacketCapture
 import com.scaleplex.communication.CommEventBus
 import com.scaleplex.core.model.DeviceRuntime
 import com.scaleplex.core.model.DeviceStatus
@@ -16,6 +17,7 @@ import com.scaleplex.service.LabelService
 import com.scaleplex.service.PluService
 import com.scaleplex.service.ScaleService
 import com.scaleplex.service.TradeLogService
+import com.scaleplex.service.TradePushReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +27,32 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+
+/** 单台秤心跳探测的超时上限：慢秤不得拖住整轮 coroutineScope。 */
+private const val PROBE_TIMEOUT_MS = 8_000L
+/** 已判定离线的秤在该窗口内降频探测，避免每轮都对不可达主机做完整超时等待。 */
+private const val OFFLINE_BACKOFF_MS = 30_000L
+
+/**
+ * 左侧导航的页面索引（顺序必须与 [com.scaleplex.app.ui] 里的 `NAV_ITEMS` 一致）。
+ * 用常量替代裸数字，新增页面时只改这一处。
+ */
+object Tabs {
+    const val OVERVIEW = 0
+    const val GOODS = 1
+    const val LABEL = 2
+    const val DEVICES = 3
+    const val TRADE = 4
+    const val DEPLOY = 5
+    const val CONSOLE = 6
+    const val REPORT = 7
+    const val FIRMWARE = 10
+    /** 抓包调试页（独立工作台，非弹窗）。 */
+    const val CAPTURE = 11
+    const val SETTINGS = 8
+    const val OPS = 9
+}
 
 /**
  * Top-level application state shared across the UI. Holds the service singletons,
@@ -38,11 +66,25 @@ class AppState(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val commBus = CommEventBus()
 
+    /** 抓包调试页共用的捕获引擎：跨页面存活，切走页面不停抓。 */
+    val capture = PacketCapture(commBus)
+
     val pluService = PluService(db)
     val categoryService = CategoryService(db)
     val scaleService = ScaleService(db)
     val labelService = LabelService(db)
     val tradeLogService = TradeLogService(db)
+
+    /**
+     * 托利多流水推送接收器：**TCP + UDP 双栈**监听（默认 2305）。
+     * 现场实测秤端每 10~30 秒向本机 UDP 2305 推送 ARTS `NetworkExploration Publish`
+     * 设备发布帧，接收器会结构化落 `arts_device_publish`；交易明细帧按 `Details`
+     * 字段解析后增量写入本地流水库，无法识别的二进制帧只留档。
+     */
+    val tradePushReceiver = TradePushReceiver(
+        db, tradeLogService,
+        deviceResolver = { ip -> scaleService.devices().firstOrNull { it.ip == ip }?.id },
+    )
 
     var config: ScaleConfig by mutableStateOf(config)
     var darkMode by mutableStateOf(config.darkMode)
@@ -55,6 +97,18 @@ class AppState(
     fun applyDarkMode(enabled: Boolean) {
         darkMode = enabled
         config = config.copy(darkMode = enabled)
+        configService.save(config)
+    }
+
+    /**
+     * 侧栏折叠：只显示图标的窄导航栏。窗口变窄时由 `compact` 强制折叠，
+     * 用户手动折叠的状态单独持久化（app_config.navCollapsed），两者互不覆盖。
+     */
+    var navCollapsed by mutableStateOf(config.navCollapsed)
+
+    fun toggleNavCollapsed() {
+        navCollapsed = !navCollapsed
+        config = config.copy(navCollapsed = navCollapsed)
         configService.save(config)
     }
 
@@ -73,20 +127,35 @@ class AppState(
     /** 顶栏搜索输入：仅在商品档案页即时过滤，不改变当前页面。 */
     fun onGlobalSearch(text: String) {
         globalKeyword = text
-        if (selectedTab == 1) pluSearchRequest = text
+        if (selectedTab == Tabs.GOODS) pluSearchRequest = text
     }
 
     /** 顶栏搜索回车：跳转到商品档案并过滤。 */
     fun submitGlobalSearch(text: String) {
         globalKeyword = text
         pluSearchRequest = text
-        selectedTab = 1
+        selectedTab = Tabs.GOODS
     }
 
     // ---- 下发任务与日志（总览 / 下发任务 / 调试终端 共享） ----
 
-    /** 下发任务队列（内存态，随会话推进）。 */
+    /** 下发任务队列（内存态，随会话推进）。结果同时落库到 deploy_task，见 ScaleService。 */
     val deployTasks = androidx.compose.runtime.mutableStateListOf<DeployTask>()
+
+    /** 正在执行的下发协程，供「停止当前下发」取消。 */
+    private val activeDeployJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+    fun registerDeployJob(job: Job) {
+        activeDeployJobs.entries.removeIf { it.value.isCompleted }
+        activeDeployJobs[java.util.UUID.randomUUID().toString()] = job
+    }
+
+    fun cancelDeployJobs(): Int {
+        var n = 0
+        activeDeployJobs.values.forEach { if (it.isActive) { it.cancel(); n++ } }
+        activeDeployJobs.clear()
+        return n
+    }
 
     /** 下发明细日志。 */
     val deployLogs = androidx.compose.runtime.mutableStateListOf<DeployLogLine>()
@@ -109,6 +178,9 @@ class AppState(
 
     private var heartbeatJob: Job? = null
 
+    /** 上次探测超时/跳过的时刻，用于离线秤退避。 */
+    private val offlineProbeAt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
     /**
      * 周期心跳：按配置间隔对每台秤做协议级状态探测（getStatus 应答判定在线），
      * 避免以 UDP connect 误判在线。每批探测并行执行并等待全部完成后再进入下一轮，
@@ -123,9 +195,38 @@ class AppState(
                 coroutineScope {
                     devices.forEach { dev ->
                         launch {
-                            // 单台秤探测失败（离线/未注册驱动）不应中断整轮心跳
-                            deviceRuntimes[dev.id] = runCatching { scaleService.probeStatus(dev) }
-                                .getOrElse { DeviceRuntime(dev, DeviceStatus.OFFLINE) }
+                            // 单台秤探测失败（离线/未注册驱动）不应中断整轮心跳；
+                            // null = 该秤正在下发/校时，本轮跳过，保留上次状态（不误判离线）
+                            val now = System.currentTimeMillis()
+                            val lastFail = offlineProbeAt[dev.id] ?: 0L
+                            if (lastFail > 0 && now - lastFail < OFFLINE_BACKOFF_MS &&
+                                deviceRuntimes[dev.id]?.status == DeviceStatus.OFFLINE
+                            ) {
+                                return@launch // 离线秤退避，避免每轮都等满超时
+                            }
+                            // withTimeout 截断慢秤：一次 23s 的全量回收会把整轮心跳拖到下一轮。
+                            //
+                            // 修复（2026-12-01）：以前超时后 rt=null 只写退避时间戳、既不累加失败
+                            // 也不更新状态，秤「从未探测成功却一直显示在线」。现在严格区分三种结果：
+                            //   ① 超时/异常 → 计一次真实失败（达阈值判离线，离线退避才生效）
+                            //   ② 正常 null  → 会话忙被跳过，原样保留状态（不计失败）
+                            //   ③ 非 null    → 更新为探测返回的真实状态
+                            val outcome = runCatching {
+                                withTimeout(PROBE_TIMEOUT_MS) { scaleService.probeStatus(dev) }
+                            }
+                            val rt = outcome.getOrNull()
+                            when {
+                                outcome.isFailure -> {
+                                    val reason = outcome.exceptionOrNull()?.message ?: "探测异常"
+                                    deviceRuntimes[dev.id] = scaleService.recordProbeFailure(dev, reason)
+                                    offlineProbeAt[dev.id] = now
+                                }
+                                rt == null -> { /* 会话忙，本轮跳过 */ }
+                                else -> {
+                                    offlineProbeAt.remove(dev.id)
+                                    deviceRuntimes[dev.id] = rt
+                                }
+                            }
                         }
                     }
                 }
@@ -162,8 +263,9 @@ class AppState(
             coroutineScope {
                 devices.forEach { dev ->
                     launch {
-                        deviceRuntimes[dev.id] = runCatching { scaleService.probeStatus(dev) }
-                            .getOrElse { DeviceRuntime(dev, DeviceStatus.OFFLINE) }
+                        // 手动扫描：排队等会话锁并返回真实结果（force = true）
+                        runCatching { scaleService.probeStatus(dev, force = true) }.getOrNull()
+                            ?.let { deviceRuntimes[dev.id] = it }
                     }
                 }
             }
@@ -176,18 +278,20 @@ class AppState(
      */
     fun startAutoDownloadIfNeeded() {
         if (!config.autoDownload) return
-        scope.launch {
+        val job = scope.launch {
             delay(5000)
             scaleService.downloadToDevices(
                 scaleService.devices().filter { it.enabled },
                 pluService.all(),
             )
         }
+        registerDeployJob(job)
     }
 
     fun currentDevice(id: Long): ScaleDevice? = scaleService.getDevice(id)
 
     fun shutdown() {
+        capture.stopAll()
         scope.cancel()
     }
 }

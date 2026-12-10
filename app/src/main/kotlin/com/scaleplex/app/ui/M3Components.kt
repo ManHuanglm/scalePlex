@@ -1,6 +1,13 @@
 package com.scaleplex.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -131,6 +140,8 @@ fun M3Card(
     padding: PaddingValues = PaddingValues(16.dp),
     color: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
     outlined: Boolean = true,
+    /** 内容超高时允许纵向滚动（窄窗口/小屏下避免底部按钮被裁掉）。 */
+    scrollable: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -139,7 +150,11 @@ fun M3Card(
         color = color,
         border = if (outlined) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
     ) {
-        Column(modifier = Modifier.padding(padding), content = content)
+        Column(
+            modifier = Modifier.padding(padding)
+                .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+            content = content,
+        )
     }
 }
 
@@ -349,5 +364,52 @@ fun M3IconButton(icon: ImageVector, contentDescription: String?, onClick: () -> 
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp),
         )
+    }
+}
+
+/**
+ * 进度条：百分比**画在条中间**，满进度转绿（原厂 `UDPFlashCHS` 样式）。
+ *
+ * 不能直接用 `Text` + `ContentAlignment.Center`：Compose 按「行盒」居中，中文字体的行盒
+ * 比 20dp 的条还高，负偏移会被夹到 0，数字就贴到条底边（2026-12-07 截图实测：条 y27~42、
+ * 字只占 y36~42）。这里用 [Canvas] + `TextMeasurer` 自己算基线：数字没有下伸部，
+ * 让基线落在中心线下方 **0.35em**（约半个字高），与字体行高无关。
+ */
+@Composable
+fun M3ProgressBar(progress: Float, modifier: Modifier = Modifier) {
+    val p = progress.coerceIn(0f, 1f)
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(10.dp)
+    val fontSize = 10.sp
+    val label = "${(p * 100).toInt()}%"
+    val style = TextStyle(
+        fontSize = fontSize,
+        fontWeight = FontWeight.Medium,
+        color = if (p >= 0.5f) Color.White else colors.onSurfaceVariant,
+    )
+    val measurer = rememberTextMeasurer()
+    val layout = measurer.measure(label, style)
+
+    Box(
+        modifier
+            .height(20.dp)
+            .clip(shape)
+            .background(colors.primary.copy(alpha = 0.12f))
+            .border(1.dp, colors.outlineVariant, shape),
+    ) {
+        // 已刷部分：从左侧生长
+        Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .fillMaxWidth(p)
+                .background(if (p >= 1f) semanticColors.success else colors.primary),
+        )
+        Canvas(Modifier.matchParentSize()) {
+            val fontPx = fontSize.toPx()
+            val x = (size.width - layout.size.width) / 2f
+            val baseline = size.height / 2f + fontPx * 0.35f
+            drawText(layout, topLeft = Offset(x, baseline - layout.firstBaseline))
+        }
     }
 }

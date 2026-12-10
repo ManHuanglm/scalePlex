@@ -85,6 +85,7 @@ import com.scaleplex.core.model.ScaleDevice
 import com.scaleplex.core.model.ShelfLifeUnit
 import com.scaleplex.core.util.Numbers
 import com.scaleplex.db.dao.PluDao
+import com.scaleplex.service.WritePlan
 import com.scaleplex.service.io.ImportExportService
 import java.io.File
 import java.text.SimpleDateFormat
@@ -594,8 +595,8 @@ private fun summarize(lines: List<com.scaleplex.core.model.PluTextLine>): String
 }
 
 /**
- * 下发选秤弹窗：单选目标秤（全部启用秤或某一台，默认第一台在线秤），确认后批量下发，
- * 结果交由 BatchResultDialog 按秤展示成功/失败明细。
+ * 下发选秤弹窗：两阶段确认。先选目标秤，再展示「秤端现状 / 新增 / 覆盖 / 快照」预演，
+ * 用户确认后才真正写入。预演与快照共用一次秤端回收，不会重复读秤。
  */
 @Composable
 private fun DownloadDevicesDialog(
@@ -610,52 +611,112 @@ private fun DownloadDevicesDialog(
         mutableStateOf(devices.firstOrNull { state.deviceRuntimes[it.id]?.status == DeviceStatus.ONLINE }?.id ?: devices.firstOrNull()?.id)
     }
     var busy by remember { mutableStateOf(false) }
+    var plans by remember { mutableStateOf<Map<Long, WritePlan>?>(null) }
     val scope = rememberCoroutineScope()
+    val preview = plans
+
+    fun targets(): List<ScaleDevice> =
+        if (selected == -1L) devices else devices.filter { it.id == selected }
+
+    fun startPreview() {
+        busy = true
+        scope.launch {
+            plans = state.scaleService.prepareWrite(targets(), plusTargets, "download")
+            busy = false
+        }
+    }
 
     fun startDownload() {
         busy = true
-        scope.launch {
-            val targets = if (selected == -1L) devices else devices.filter { it.id == selected }
-            val results = state.scaleService.downloadToDevices(targets, plusTargets)
+        val job = scope.launch {
+            val results = state.scaleService.downloadToDevices(targets(), plusTargets, plans = plans.orEmpty())
             busy = false
             onDone(results)
         }
+        state.registerDeployJob(job)
     }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(tr("plu.download.title")) },
+        title = { Text(if (preview == null) tr("plu.download.title") else tr("diff.title")) },
         text = {
-            Column(modifier = Modifier.width(420.dp)) {
-                if (devices.isEmpty()) {
-                    Text(
-                        tr("plu.download.empty"),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        modifier = Modifier.padding(vertical = 12.dp),
-                    )
-                } else {
-                    DevicePickRow(
-                        label = tr("plu.download.all"),
-                        detail = "${devices.size}${tr("common.count")}",
-                        selected = selected == -1L,
-                        enabled = !busy,
-                        onSelect = { selected = -1L },
-                    )
-                    devices.forEach { dev ->
+            Column(
+                modifier = Modifier.width(460.dp).heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (preview == null) {
+                    if (devices.isEmpty()) {
+                        Text(
+                            tr("plu.download.empty"),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    } else {
                         DevicePickRow(
-                            label = dev.name.ifBlank { dev.model },
-                            detail = "${dev.brand.displayName} · ${deviceAddress(dev)}",
-                            selected = selected == dev.id,
+                            label = tr("plu.download.all"),
+                            detail = "${devices.size}${tr("common.count")}",
+                            selected = selected == -1L,
                             enabled = !busy,
-                            onSelect = { selected = dev.id },
-                            status = state.deviceRuntimes[dev.id]?.status ?: DeviceStatus.UNKNOWN,
+                            onSelect = { selected = -1L },
+                        )
+                        devices.forEach { dev ->
+                            DevicePickRow(
+                                label = dev.name.ifBlank { dev.model },
+                                detail = "${dev.brand.displayName} · ${deviceAddress(dev)}",
+                                selected = selected == dev.id,
+                                enabled = !busy,
+                                onSelect = { selected = dev.id },
+                                status = state.deviceRuntimes[dev.id]?.status ?: DeviceStatus.UNKNOWN,
+                            )
+                        }
+                    }
+                } else {
+                    preview.forEach { (id, plan) ->
+                        val dev = devices.firstOrNull { it.id == id }
+                        val label = dev?.let { d -> d.name.ifBlank { d.model } } ?: "#$id"
+                        Text(label, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+                        Text(
+                            "${tr("diff.scaleTotal").replace("%s", plan.diff.scaleTotal.toString())} · " +
+                                "${tr("diff.added").replace("%s", plan.diff.added.size.toString())} · " +
+                                "${tr("diff.changed").replace("%s", plan.diff.changed.size.toString())} · " +
+                                tr("diff.unchanged").replace("%s", plan.diff.unchanged.toString()),
+                            fontSize = 12.sp,
+                        )
+                        Text(
+                            if (plan.protected) tr("diff.snapshot").replace("%s", plan.snapshotId.toString())
+                            else plan.warning.ifBlank { tr("diff.noSnapshot") },
+                            fontSize = 12.sp,
+                            color = if (plan.protected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error,
+                        )
+                        if (plan.diff.changed.isNotEmpty()) {
+                            Text(
+                                plan.diff.changed.take(6).joinToString("\n") {
+                                    "  #${it.pluNo} ${it.oldName} → ${it.newName}  " +
+                                        "${it.oldPrice / 100.0} → ${it.newPrice / 100.0}"
+                                },
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier.padding(vertical = 6.dp),
                         )
                     }
                 }
+                if (!busy) {
+                    Text(
+                        tr("plu.download.timeHint"),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
                 if (busy) {
                     Text(
-                        tr("plu.download.downloading"),
+                        if (preview == null) tr("diff.preparing") else tr("plu.download.downloading"),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                         modifier = Modifier.padding(top = 10.dp),
@@ -664,12 +725,20 @@ private fun DownloadDevicesDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { startDownload() }, enabled = devices.isNotEmpty() && !busy) {
-                Text(tr("plu.download.start"))
+            if (preview == null) {
+                Button(onClick = { startPreview() }, enabled = devices.isNotEmpty() && !busy) {
+                    Text(tr("diff.next"))
+                }
+            } else {
+                Button(onClick = { startDownload() }, enabled = !busy) { Text(tr("diff.confirm")) }
             }
         },
         dismissButton = {
-            TextButton(onClick = { if (!busy) onDismiss() }) { Text(tr("plu.back")) }
+            TextButton(onClick = {
+                if (!busy) {
+                    if (preview != null) plans = null else onDismiss()
+                }
+            }) { Text(if (preview != null) tr("diff.back") else tr("plu.back")) }
         },
     )
 }
@@ -700,7 +769,8 @@ private fun RecallDevicesDialog(state: AppState, onDismiss: () -> Unit, onDone: 
             val failures = mutableListOf<String>()
             var total = 0
             for (dev in targets) {
-                state.scaleService.driverFor(dev).uploadPlu().fold(
+                // 走服务层的会话锁：与心跳/下发串行，避免并发抢连接导致失败
+                state.scaleService.uploadPlu(dev).fold(
                     onSuccess = { items ->
                         // 大华：不自动入库，进入导入选择视图由用户决定覆盖/增量导入
                         if (dev.brand != ScaleBrand.DAHUA) state.pluService.saveAll(items)
@@ -862,7 +932,8 @@ private fun RecallResultView(state: AppState, outcome: RecallOutcome) {
             if (open) {
                 if (items.isEmpty()) {
                     Text(
-                        tr("plu.recall.noneScale"),
+                        // 0 条有两种含义：秤上真没有 vs 本机型不支持上传，必须区分
+                        if (state.scaleService.supportsUpload(dev)) tr("plu.recall.noneScale") else tr("plu.recall.unsupported"),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                         modifier = Modifier.padding(start = 24.dp, top = 4.dp, bottom = 4.dp),

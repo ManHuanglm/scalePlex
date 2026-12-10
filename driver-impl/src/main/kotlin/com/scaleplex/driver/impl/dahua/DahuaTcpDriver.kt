@@ -77,13 +77,17 @@ class DahuaTcpDriver(
         runCatching {
             // 下发/回收会话进行中：秤端拒绝新连接（真机实测），直接视为在线，
             // 避免心跳 connect 干扰会话且被误报离线
-            if (busy.get()) return@runCatching ScaleStatus(online = true, model = device.model)
+            if (busy.get()) return@runCatching ScaleStatus(
+                online = true, model = device.model,
+                channel = "TCP:$targetPort(会话中)",
+                channelDetail = "下发/回收会话进行中，跳过端口探测",
+            )
             // TCP 4001 端口探测：4001 为大华条码秤专用通讯口；无安全的查询帧可用
             //（校时帧 !0P 会改秤时间不可用于探测），连接成功即在线。
             Socket().use { s ->
                 s.connect(InetSocketAddress(device.ip, targetPort), CONNECT_TIMEOUT_MS)
             }
-            ScaleStatus(online = true, model = device.model)
+            ScaleStatus(online = true, model = device.model, channel = "TCP:$targetPort", channelDetail = "4001 端口可连")
         }
     }
 
