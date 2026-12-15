@@ -1,0 +1,10 @@
+[package]
+name = "scaleplex-db"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+scaleplex-core = { path = "../scaleplex-core" }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

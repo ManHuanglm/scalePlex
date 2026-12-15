@@ -1,0 +1,12 @@
+[package]
+name = "scaleplex-drivers"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+scaleplex-core = { path = "../scaleplex-core" }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
