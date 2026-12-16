@@ -10,3 +10,5 @@ tokio = { workspace = true }
 chrono = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }
+encoding_rs = { workspace = true }
+flate2 = { workspace = true }

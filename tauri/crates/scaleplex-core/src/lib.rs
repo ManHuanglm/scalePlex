@@ -4,7 +4,11 @@
 //! （如 `mettler_toledo`、`digi`），保证新旧版本可共用同一份 `scaleplex.db`。
 
 pub mod brand;
+pub mod label;
 pub mod model;
+pub mod util;
 
 pub use brand::*;
+pub use label::*;
 pub use model::*;
+pub use util::*;

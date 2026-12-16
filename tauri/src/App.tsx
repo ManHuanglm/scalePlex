@@ -2,17 +2,23 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { AppInfo, BrandInfo } from "./types";
 import { errText } from "./util";
+import CaptureView from "./views/CaptureView";
 import DevicesView from "./views/DevicesView";
+import FirmwareView from "./views/FirmwareView";
+import LabelView from "./views/LabelView";
 import LogsView from "./views/LogsView";
 import PlusView from "./views/PlusView";
 import TradesView from "./views/TradesView";
 
-type Tab = "devices" | "plus" | "trades" | "logs";
+type Tab = "devices" | "plus" | "trades" | "firmware" | "labels" | "capture" | "logs";
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "devices", label: "设备管理", icon: "▤" },
   { id: "plus", label: "商品资料", icon: "◫" },
   { id: "trades", label: "交易流水", icon: "▦" },
+  { id: "firmware", label: "固件刷写", icon: "⎔" },
+  { id: "labels", label: "标签模板", icon: "▣" },
+  { id: "capture", label: "抓包调试", icon: "◉" },
   { id: "logs", label: "审计日志", icon: "◷" },
 ];
 
@@ -82,6 +88,9 @@ export default function App() {
           {tab === "devices" && <DevicesView brands={brands} toast={showToast} />}
           {tab === "plus" && <PlusView toast={showToast} />}
           {tab === "trades" && <TradesView toast={showToast} />}
+          {tab === "firmware" && <FirmwareView toast={showToast} />}
+          {tab === "labels" && <LabelView toast={showToast} />}
+          {tab === "capture" && <CaptureView toast={showToast} />}
           {tab === "logs" && <LogsView toast={showToast} />}
         </div>
       </div>

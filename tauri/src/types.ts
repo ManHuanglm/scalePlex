@@ -167,3 +167,114 @@ export interface AppInfo {
   dataDir: string;
   migratedBrands: string[];
 }
+
+// ---- 固件刷写 ----
+export interface FirmwareProgress {
+  kind: string;
+  percent: number;
+  seq: number;
+  total: number;
+  file: string;
+  sent: number;
+  size: number;
+  stage: string;
+}
+
+export interface FlashOutcome {
+  ok: boolean;
+  error: string;
+  elapsedMs: number;
+  frames: number;
+  bytes: number;
+  version: string;
+  imageVersion: string;
+  written: number;
+  failed: number;
+}
+
+export interface BplusModules {
+  deviceType: string;
+  softwareVersion: string;
+  imageVersion: string;
+  countryCode: string;
+  serial: string;
+}
+
+export type FirmwareFileKind = "main" | "boot" | "font" | "setting" | "bmap" | "unknown";
+
+export interface DigiFirmwareFile {
+  path: string;
+  name: string;
+  kind: FirmwareFileKind;
+  model: string;
+  version: string;
+  size: number;
+  startAddr: number;
+  endAddr: number;
+  payloadLen: number;
+  tag: string;
+  valid: boolean;
+  note: string;
+}
+
+export interface DigiFirmwarePackage {
+  name: string;
+  location: string;
+  model: string;
+  version: string;
+  files: DigiFirmwareFile[];
+  complete: boolean;
+  warnings: string[];
+}
+
+export interface ImportReport {
+  ok: number;
+  errors: string[];
+}
+
+export interface DetectedDevice {
+  ip: string;
+  brand: ScaleBrand;
+  model: string;
+  commType: CommType;
+  port: number;
+  detail: string;
+}
+
+export interface CaptureHandleInfo {
+  id: number;
+  kind: string;
+  label: string;
+}
+
+export interface CapturedFrame {
+  id: number;
+  ts: number;
+  kind: string;
+  direction: string;
+  peer: string;
+  len: number;
+  hex: string;
+}
+
+export interface LabelElement {
+  id?: string;
+  kind: string;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  fontSize?: number;
+  text?: string;
+  align?: string;
+  bold?: boolean;
+}
+
+export interface LabelTemplate {
+  id?: number;
+  name: string;
+  widthMm?: number;
+  heightMm?: number;
+  elements?: LabelElement[];
+  note?: string;
+}

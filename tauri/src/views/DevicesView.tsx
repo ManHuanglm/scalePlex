@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import type { BrandInfo, ScaleDevice } from "../types";
+import type { BrandInfo, DetectedDevice, ScaleDevice } from "../types";
 import { errText, type ToastFn } from "../util";
 
 const EMPTY: ScaleDevice = {
@@ -30,6 +30,14 @@ export default function DevicesView({ brands, toast }: { brands: BrandInfo[]; to
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Record<number, string>>({});
+  const [detecting, setDetecting] = useState(false);
+  const [detectMsg, setDetectMsg] = useState("");
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanPrefix, setScanPrefix] = useState("192.168.0");
+  const [scanStart, setScanStart] = useState(1);
+  const [scanEnd, setScanEnd] = useState(60);
+  const [scanning, setScanning] = useState(false);
+  const [scanResults, setScanResults] = useState<DetectedDevice[]>([]);
 
   const load = async () => {
     try {
@@ -44,6 +52,77 @@ export default function DevicesView({ brands, toast }: { brands: BrandInfo[]; to
   }, []);
 
   const brandInfo = (id: string) => brands.find((b) => b.id === id);
+
+  const brandName = (id: string) => brands.find((b) => b.id === id)?.name ?? id;
+
+  const detectNow = async () => {
+    if (!editing || !editing.ip.trim()) {
+      toast("err", "请先填写 IP 地址");
+      return;
+    }
+    setDetecting(true);
+    setDetectMsg("");
+    try {
+      const r = await api.detectDevice(editing.ip.trim());
+      if (!r) {
+        setDetectMsg("未识别到已知品牌（请检查 IP/网络，或手动选择品牌与端口）");
+        toast("err", "未识别到已知品牌");
+      } else {
+        setEditing({
+          ...editing,
+          brand: r.brand,
+          model: r.model,
+          commType: r.commType,
+          port: r.port,
+          note: editing.note || r.detail,
+        });
+        setDetectMsg(`识别为 ${brandName(r.brand)} ${r.model || ""} · ${r.commType.toUpperCase()} ${r.port}（${r.detail}）`);
+        toast("ok", `识别为 ${brandName(r.brand)} ${r.model || ""}`);
+      }
+    } catch (e) {
+      toast("err", errText(e));
+    } finally {
+      setDetecting(false);
+    }
+  };
+
+  const scan = async () => {
+    if (!scanPrefix.trim()) {
+      toast("err", "请填写网段前缀，如 192.168.0");
+      return;
+    }
+    setScanning(true);
+    setScanResults([]);
+    try {
+      const list = await api.scanNetwork(scanPrefix.trim(), scanStart, scanEnd);
+      setScanResults(list);
+      toast(list.length ? "ok" : "err", list.length ? `发现 ${list.length} 台秤` : "该网段内未发现可识别的秤");
+    } catch (e) {
+      toast("err", errText(e));
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const addDetected = async (d: DetectedDevice) => {
+    try {
+      const saved = await api.saveDevice({
+        ...EMPTY,
+        name: `${brandName(d.brand)}-${d.ip.split(".").pop()}`,
+        brand: d.brand,
+        model: d.model,
+        commType: d.commType,
+        ip: d.ip,
+        port: d.port,
+        note: d.detail,
+      });
+      toast("ok", `已添加设备：${saved.name}（${saved.ip}:${saved.port}）`);
+      setScanResults((list) => list.filter((x) => x.ip !== d.ip));
+      await load();
+    } catch (e) {
+      toast("err", errText(e));
+    }
+  };
 
   const save = async () => {
     if (!editing) return;
@@ -89,10 +168,6 @@ export default function DevicesView({ brands, toast }: { brands: BrandInfo[]; to
   };
 
   const uploadPlu = async (d: ScaleDevice) => {
-    if (d.brand !== "dahua") {
-      toast("err", "当前 Tauri/Rust 版仅迁移了大华 DAHUA 驱动");
-      return;
-    }
     setBusy(true);
     try {
       const r = await api.uploadPlu(d.id);
@@ -149,12 +224,80 @@ export default function DevicesView({ brands, toast }: { brands: BrandInfo[]; to
             <button className="btn" disabled={busy || checked.size === 0} onClick={downloadAll}>
               下发全部 PLU 到勾选设备（{checked.size}）
             </button>
+            <button className="btn" onClick={() => setScanOpen((v) => !v)}>
+              {scanOpen ? "收起网段扫描" : "网段扫描"}
+            </button>
             <span className="meta" style={{ color: "var(--muted)" }}>
               已迁移驱动：{brands.filter((b) => b.driverReady).map((b) => b.name).join("、") || "无"}
             </span>
           </div>
         </div>
       </div>
+
+      {scanOpen && (
+        <div className="card">
+          <h2>网段批量发现（仅列出完成协议握手/端口指纹匹配的秤）</h2>
+          <div className="row">
+            <div className="field">
+              <label>网段前缀</label>
+              <input value={scanPrefix} onChange={(e) => setScanPrefix(e.target.value)} placeholder="192.168.0" />
+            </div>
+            <div className="field">
+              <label>起始尾段</label>
+              <input
+                type="number"
+                value={scanStart}
+                onChange={(e) => setScanStart(Number(e.target.value) || 1)}
+                style={{ width: 90 }}
+              />
+            </div>
+            <div className="field">
+              <label>结束尾段</label>
+              <input
+                type="number"
+                value={scanEnd}
+                onChange={(e) => setScanEnd(Number(e.target.value) || 254)}
+                style={{ width: 90 }}
+              />
+            </div>
+            <button className="btn primary" style={{ alignSelf: "flex-end" }} disabled={scanning} onClick={scan}>
+              {scanning ? "扫描中…" : "开始扫描"}
+            </button>
+          </div>
+          {scanResults.length > 0 && (
+            <table style={{ marginTop: 10 }}>
+              <thead>
+                <tr>
+                  <th>IP</th>
+                  <th>识别品牌</th>
+                  <th>型号</th>
+                  <th>通道</th>
+                  <th>依据</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {scanResults.map((d) => (
+                  <tr key={d.ip}>
+                    <td className="mono">{d.ip}</td>
+                    <td>{brandName(d.brand)}</td>
+                    <td>{d.model || "-"}</td>
+                    <td>
+                      {d.commType.toUpperCase()} {d.port}
+                    </td>
+                    <td style={{ fontSize: 11.5 }}>{d.detail}</td>
+                    <td>
+                      <button className="btn small primary" onClick={() => addDetected(d)}>
+                        ＋ 添加
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
 
       {editing && (
         <div className="card">
@@ -223,11 +366,16 @@ export default function DevicesView({ brands, toast }: { brands: BrandInfo[]; to
             </div>
             <div className="field">
               <label>IP 地址</label>
-              <input
-                value={editing.ip}
-                onChange={(e) => setEditing({ ...editing, ip: e.target.value })}
-                placeholder="192.168.0.150"
-              />
+              <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+                <input
+                  value={editing.ip}
+                  onChange={(e) => setEditing({ ...editing, ip: e.target.value })}
+                  placeholder="192.168.0.150"
+                />
+                <button className="btn small" disabled={detecting} onClick={detectNow} title="按端口指纹与协议握手识别品牌/型号">
+                  {detecting ? "识别中…" : "自动识别"}
+                </button>
+              </div>
             </div>
             <div className="field">
               <label>端口</label>
@@ -245,6 +393,11 @@ export default function DevicesView({ brands, toast }: { brands: BrandInfo[]; to
               />
             </div>
           </div>
+          {detectMsg && (
+            <div className="meta" style={{ marginTop: 8, color: "var(--primary)" }}>
+              {detectMsg}
+            </div>
+          )}
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn primary" onClick={save}>
               保存

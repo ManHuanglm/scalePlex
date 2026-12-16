@@ -9,36 +9,30 @@
 tauri/
 ├── Cargo.toml                     # Cargo workspace
 ├── crates/
-│   ├── scaleplex-core/            # 领域模型（品牌/设备/PLU/流水/批量结果）
+│   ├── scaleplex-core/            # 领域模型（品牌/设备/PLU/流水/批量结果/标签模板）
 │   ├── scaleplex-db/              # SQLite（rusqlite bundled）+ Schema V1→V8 迁移 + DAO
-│   ├── scaleplex-drivers/         # 驱动 trait + 品牌实现
-│   └── scaleplex-service/         # 业务层（设备/PLU/下发/回收/流水/校时/审计）
-├── src-tauri/                     # Tauri v2 壳 + 命令层（invoke）
-└── src/                           # React 18 + TypeScript + Vite 前端
+│   ├── scaleplex-drivers/         # 驱动 trait + 9 个品牌驱动 + 三类固件刷写 + 工具链释放
+│   └── scaleplex-service/         # 业务层（设备/PLU/下发/回收/流水/校时/审计/固件/抓包/识别）
+├── src-tauri/                     # Tauri v2 壳 + 命令层（invoke）+ 各品牌官方工具链资源
+└── src/                           # React 18 + TypeScript + Vite 前端（7 个页面）
 ```
 
-## 当前进度（阶段 1）
+## 功能完成度
 
-| 层 | 状态 |
+| 模块 | 状态 |
 |---|---|
-| core 模型 | ✅ 品牌/设备/PLU/流水/批量结果（serde camelCase，品牌 id 与旧库一致） |
-| db | ✅ Schema 迁移到 v8（与原表结构一致，可读旧库）+ 设备/PLU/配置/日志/流水/快照 DAO |
-| drivers | ✅ 驱动 trait + **大华 DAHUA（TMA_07）** + **托利多 METTLER_TOLEDO（MTScaleAPI.dll 无服务直连桥接）**；其余品牌按阶段移植 |
-| service | ✅ 设备 CRUD、PLU CRUD、在线检测、批量下发（下发后顺带校时 + 审计）、PLU 回收、流水回收（整批替换）、校时 |
-| Tauri 命令 | ✅ `list_devices / save_device / delete_device / check_device / list_plus / save_plu / delete_plu / download_plus / upload_plu / sync_time / read_trades / list_trades / list_logs / list_snapshots / save_snapshot` |
-| 前端 | ✅ 设备管理 / 商品资料 / 交易流水 / 审计日志 四页（React + Vite） |
+| 驱动（`scaleplex-drivers`） | ✅ **9 个品牌全部迁移**：DAHUA、METTLER_TOLEDO（MTScaleAPI.dll 桥接）、YOUSHENG（原生 TXT）、HIHONG（UDP）、RONGTA（UDP 5001）、BAILUNSI（UDP 5002 + MUABLS.exe）、DINGTOP（AclasSDK.dll 桥接）、CAS（CL-Works 桥接 + TCP 20304）、DIGI（8442 TWS / ETP FTP / b 族 SMScaleAPI.dll） |
+| 固件刷写 | ✅ 托利多 **UDP 5001**（bCom / RL00，超时阶梯 400ms→4s）、托利多 **bPlus ARTS 3001**（zip 整包：配置→固件→国家配置→镜像版本）、寺冈 **升级模式 FTP**（SM100=1021 / 其余=1321，PORT 主动模式、`.hey/.hex`→Fast Format 镜像、固件包扫描） |
+| 服务层 | ✅ 设备/PLU CRUD、批量下发（顺带校时）、PLU 回收、流水整批替换、校时、审计、快照保存/恢复、CSV 导入导出、固件刷写（进度回调）、自动识别品牌、网段扫描、抓包（UDP 监听 / TCP 中继） |
+| 工具链 | ✅ `resources/tools/{mettler,digi,aclas,cas,rongta,bailunsi}` 启动时释放到 `<data_dir>/tools/<brand>`；每次托利多任务前自动修补 `MTScaleKey.config` 的 `GeneralSettings/ServerUsed=false` |
+| 前端页面 | ✅ 设备管理（含自动识别/网段扫描）、商品资料（含 CSV 导入导出/快照恢复）、交易流水、固件刷写、标签模板（设计器+预览）、抓包调试、审计日志 |
+| 待补 | ⏳ 托利多推送接收器（TCP/UDP 2305）、标签模板下发到秤、流水推送留档等高级运维项 |
 
-**托利多细节**：内置官方工具链（`src-tauri/resources/tools/mettler/`，24 个文件约 12 MB）启动时释放到
-`<data_dir>/tools/mettler`；任务经 32 位系统自带的 32 位 shell 通过 P/Invoke 调
-`MTScaleAPI.dll ExecuteTaskInFileW`，XML（Task/Devices/Commands/Data）与 Kotlin 版同构；
-支持在线检测（3001 ARTS/端口探测）、商品下发（Delete+Update[+Preset]，**下发后回读校验**）、
-回收（ReadAll → 分块 Read 回退）、校时。每次执行前自动确保 `MTScaleKey.config` 的
-`<GeneralSettings><ServerUsed>false</ServerUsed>`。流水回收不支持（需 MTScaleKey 服务 ReceiveTrade → TCP 2305）。
+**真机验证要点**
 
-**尚未迁移（后续阶段）**：其余品牌驱动（寺冈、佰伦斯、容大、友声、CAS、顶尖等——
-其中 DLL 桥接类沿用「32 位 PowerShell 调 32 位 DLL」的方案）、固件刷写页（UDP 5001 / ARTS 3001 / FTP）、
-标签模板、抓包调试面板、快照回滚 UI、Excel 导入导出等。未迁移的品牌在设备表中会显示「未迁移」，
-操作按钮禁用并给出明确提示。
+- 托利多：无服务直连（`ServerUsed=false`），bCom 1 字节 ACK / RL00 带序号 ACK 都兼容；bPlus 整包 5 条事务；
+- 寺冈：SM100 设置文件按本地文件名下发（`SM100const_CN_v216.txb`），数据 1024B/段，写完 `shutdownOutput` 再等 226；`PORT` 数据口优先 `控制口+1..+8` 且 `p1 ≤ 249`；
+- 友声/大华/凯士/容大/佰伦斯等保持与 Kotlin 版逐字节一致（含回读校验、校验和、BCD/GBK 细节）。
 
 ## 开发运行
 
@@ -47,14 +41,23 @@ cd tauri
 npm install
 npm run tauri dev        # 开发（Vite + Tauri 窗口）
 npm run tauri build      # 打包（NSIS）
-cargo test -p scaleplex-core -p scaleplex-db -p scaleplex-drivers
+cargo test --workspace   # Rust 测试（core/db/drivers/service，共 114+ 条）
 ```
 
-数据目录（Windows）：`%APPDATA%\com.scaleplex.desktop\scaleplex.db`
-（旧版 Kotlin 的数据在 `D:\Program Files\ScalePlex\data\scaleplex.db`，需要时可复制过来）。
+> ⚠ 本机 E 盘空间紧张时，构建请指定：`CARGO_TARGET_DIR=C:\cargo-target-sp`（或其它大空间磁盘）。
+
+数据目录（Windows）：`%LOCALAPPDATA%\ScalePlex\scaleplex.db`（旧版 Kotlin 数据可复制到此）。
 
 ## 需求环境
 
 - Rust stable（MSVC 工具链）+ VS Build Tools 2022
 - Node 20+
 - WebView2 Runtime（Win10/11 自带）
+
+## 版本记录
+
+- 阶段 1：core/db/大华驱动/4 页面；
+- 阶段 2：托利多 MTScaleAPI 桥接；
+- 阶段 3：友声、辉宏、容大、佰伦斯、顶尖、凯士、寺冈全部驱动；
+- 阶段 4：固件刷写（托利多 UDP/bPlus、寺冈 FTP）+ 前端固件页 + 进度事件；
+- 阶段 5：快照恢复、CSV 导入导出、自动识别/网段扫描、抓包调试页、标签模板设计器。

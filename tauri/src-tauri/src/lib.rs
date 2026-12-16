@@ -4,9 +4,10 @@
 
 use scaleplex_core::{PluItem, ScaleBrand, ScaleDevice, ScaleStatus, TradeRecord};
 use scaleplex_db::dao::{LogEntry, SnapshotMeta};
-use scaleplex_service::{AppService, DeviceDownloadResult, UploadResult};
+use scaleplex_service::capture::{CaptureHandleInfo, CapturedFrame};
+use scaleplex_service::{AppService, DetectedDevice, DeviceDownloadResult, FirmwareProgress, FlashOutcome, UploadResult};
 use serde::Serialize;
-use tauri::State;
+use tauri::{Emitter, State};
 
 pub struct AppState {
     pub svc: AppService,
@@ -146,6 +147,228 @@ fn save_snapshot(state: State<'_, AppState>, device_id: i64, reason: String, plu
     state.svc.save_snapshot(device_id, &reason, &plus)
 }
 
+
+// ---- 固件刷写 ----
+
+#[tauri::command]
+async fn flash_mettler_udp(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    ip: String,
+    port: u16,
+    file_path: String,
+) -> Result<FlashOutcome, String> {
+    let app2 = app.clone();
+    state
+        .svc
+        .flash_mettler_udp(&ip, port, &file_path, move |p: FirmwareProgress| {
+            let _ = app2.emit("flash-progress", &p);
+        })
+        .await
+}
+
+#[tauri::command]
+async fn flash_mettler_arts(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    ip: String,
+    port: u16,
+    file_path: String,
+    verify_version: bool,
+) -> Result<FlashOutcome, String> {
+    let app2 = app.clone();
+    state
+        .svc
+        .flash_mettler_arts(&ip, port, &file_path, verify_version, move |p: FirmwareProgress| {
+            let _ = app2.emit("flash-progress", &p);
+        })
+        .await
+}
+
+#[tauri::command]
+async fn mettler_arts_modules(
+    state: State<'_, AppState>,
+    ip: String,
+    port: u16,
+) -> Result<scaleplex_drivers::mettler::arts::Modules, String> {
+    state.svc.mettler_arts_modules(&ip, port).await
+}
+
+#[tauri::command]
+async fn mettler_udp_probe(
+    state: State<'_, AppState>,
+    ip: String,
+    port: u16,
+) -> Result<String, String> {
+    state.svc.mettler_udp_probe(&ip, port).await
+}
+
+#[tauri::command]
+fn digi_firmware_groups(state: State<'_, AppState>, root: String) -> Vec<String> {
+    state.svc.digi_firmware_groups(&root)
+}
+
+#[tauri::command]
+fn digi_firmware_packages(
+    state: State<'_, AppState>,
+    root: String,
+) -> Vec<scaleplex_drivers::digi::firmware::FirmwarePackage> {
+    state.svc.digi_firmware_packages(&root)
+}
+
+#[tauri::command]
+fn digi_firmware_package(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<scaleplex_drivers::digi::firmware::FirmwarePackage, String> {
+    state.svc.digi_firmware_package(&path)
+}
+
+#[tauri::command]
+async fn digi_firmware_probe(
+    state: State<'_, AppState>,
+    ip: String,
+    model: String,
+) -> Result<String, String> {
+    state.svc.digi_firmware_probe(&ip, &model).await
+}
+
+#[tauri::command]
+async fn flash_digi(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    ip: String,
+    model: String,
+    package: scaleplex_drivers::digi::firmware::FirmwarePackage,
+    skip_boot: bool,
+    allow_hey: bool,
+) -> Result<FlashOutcome, String> {
+    let app2 = app.clone();
+    state
+        .svc
+        .flash_digi(&ip, &model, package, skip_boot, allow_hey, move |p: FirmwareProgress| {
+            let _ = app2.emit("flash-progress", &p);
+        })
+        .await
+}
+
+// ---- 快照 / 导入导出 ----
+
+#[tauri::command]
+fn restore_snapshot(state: State<'_, AppState>, id: i64) -> Result<usize, String> {
+    state.svc.restore_snapshot(id)
+}
+
+#[tauri::command]
+fn snapshot_items(state: State<'_, AppState>, id: i64) -> Result<Vec<PluItem>, String> {
+    state.svc.snapshot_items(id)
+}
+
+#[tauri::command]
+fn export_plus_csv(state: State<'_, AppState>) -> Result<String, String> {
+    state.svc.export_plus_csv()
+}
+
+#[tauri::command]
+fn import_plus_csv(state: State<'_, AppState>, text: String) -> Result<serde_json::Value, String> {
+    let (ok, errors) = state.svc.import_plus_csv(&text)?;
+    Ok(serde_json::json!({ "ok": ok, "errors": errors }))
+}
+
+#[tauri::command]
+fn save_export_file(
+    state: State<'_, AppState>,
+    file_name: String,
+    content: String,
+) -> Result<String, String> {
+    state.svc.save_export_file(&file_name, &content)
+}
+
+
+// ---- 品牌自动识别 / 网段扫描 ----
+
+#[tauri::command]
+async fn detect_device(
+    state: State<'_, AppState>,
+    ip: String,
+) -> Result<Option<DetectedDevice>, String> {
+    Ok(state.svc.detect_device(&ip).await)
+}
+
+#[tauri::command]
+async fn scan_network(
+    state: State<'_, AppState>,
+    prefix: String,
+    start: u32,
+    end: u32,
+) -> Result<Vec<DetectedDevice>, String> {
+    Ok(state.svc.scan_network(&prefix, start, end).await)
+}
+
+// ---- 抓包调试 ----
+
+#[tauri::command]
+async fn capture_start_udp(
+    state: State<'_, AppState>,
+    port: u16,
+) -> Result<CaptureHandleInfo, String> {
+    state.svc.capture_start_udp(port).await
+}
+
+#[tauri::command]
+async fn capture_start_relay(
+    state: State<'_, AppState>,
+    local_port: u16,
+    target_ip: String,
+    target_port: u16,
+) -> Result<CaptureHandleInfo, String> {
+    state
+        .svc
+        .capture_start_relay(local_port, target_ip, target_port)
+        .await
+}
+
+#[tauri::command]
+fn capture_stop(state: State<'_, AppState>, id: i64) -> bool {
+    state.svc.capture_stop(id)
+}
+
+#[tauri::command]
+fn capture_active(state: State<'_, AppState>) -> Vec<CaptureHandleInfo> {
+    state.svc.capture_active()
+}
+
+#[tauri::command]
+fn capture_frames(state: State<'_, AppState>, since_id: i64) -> Vec<CapturedFrame> {
+    state.svc.capture_frames(since_id)
+}
+
+#[tauri::command]
+fn capture_clear(state: State<'_, AppState>) {
+    state.svc.capture_clear();
+}
+
+
+#[tauri::command]
+fn list_label_templates(
+    state: State<'_, AppState>,
+) -> Result<Vec<scaleplex_core::LabelTemplate>, String> {
+    state.svc.list_labels()
+}
+
+#[tauri::command]
+fn save_label_template(
+    state: State<'_, AppState>,
+    template: scaleplex_core::LabelTemplate,
+) -> Result<i64, String> {
+    state.svc.save_label(&template)
+}
+
+#[tauri::command]
+fn delete_label_template(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    state.svc.delete_label(id)
+}
+
 /// 数据目录：Windows 固定 `%LOCALAPPDATA%\ScalePlex`（便于现场找到与备份），
 /// 非 Windows 退回 Tauri 的 `app_data_dir` / 当前目录。
 fn resolve_data_dir() -> std::path::PathBuf {
@@ -167,9 +390,10 @@ pub fn run() {
     eprintln!("[ScalePlex] {boot_note}");
     let _ = std::fs::write(std::env::temp_dir().join("scaleplex-tauri-boot.log"), &boot_note);
 
-    // 释放内置托利多工具链（MTScaleAPI.dll 等 → <data_dir>/tools/mettler）
-    let tools_dir = scaleplex_drivers::mettler::bridge::deploy_tools(&dir);
-    eprintln!("[ScalePlex] mettler tools dir = {}", tools_dir.display());
+    // 释放全部品牌内置工具链（mettler/digi/aclas/cas/rongta/bailunsi → <data_dir>/tools/<brand>）
+    scaleplex_drivers::tools::deploy_all(&dir);
+    let tools_root = dir.join("tools");
+    eprintln!("[ScalePlex] tools dir = {}", tools_root.display());
 
     let svc = match AppService::new(&db) {
         Ok(s) => s,
@@ -204,6 +428,31 @@ pub fn run() {
             list_logs,
             list_snapshots,
             save_snapshot,
+            flash_mettler_udp,
+            flash_mettler_arts,
+            mettler_arts_modules,
+            mettler_udp_probe,
+            digi_firmware_groups,
+            digi_firmware_packages,
+            digi_firmware_package,
+            digi_firmware_probe,
+            flash_digi,
+            restore_snapshot,
+            snapshot_items,
+            export_plus_csv,
+            import_plus_csv,
+            save_export_file,
+            detect_device,
+            scan_network,
+            capture_start_udp,
+            capture_start_relay,
+            capture_stop,
+            capture_active,
+            capture_frames,
+            capture_clear,
+            list_label_templates,
+            save_label_template,
+            delete_label_template,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ScalePlex");

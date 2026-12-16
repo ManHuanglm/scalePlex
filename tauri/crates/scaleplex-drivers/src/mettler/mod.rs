@@ -5,7 +5,9 @@
 //! - `probe`：3001 端口 ARTS/端口在线探测
 //! - `driver`：`ScaleDriver` 实现（检测/下发/回收/校时）
 
+pub mod arts;
 pub mod bridge;
+pub mod flasher;
 pub mod driver;
 pub mod probe;
 pub mod xml;

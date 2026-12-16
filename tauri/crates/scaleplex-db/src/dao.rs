@@ -550,3 +550,56 @@ fn _batch_error(device_id: i64, plu_no: Option<i32>, msg: &str) -> BatchError {
         message: msg.to_string(),
     }
 }
+
+// ---------------------------------------------------------------------------
+// 标签模板（label_template 表；elements 存 JSON 文本）
+// ---------------------------------------------------------------------------
+
+pub fn list_labels(conn: &Connection) -> DbResult<Vec<scaleplex_core::LabelTemplate>> {
+    let mut st = conn
+        .prepare(
+            "SELECT id, name, width_mm, height_mm, elements_json, note FROM label_template ORDER BY id DESC",
+        )
+        .map_err(e)?;
+    let rows = st
+        .query_map([], |r| {
+            let elements_json: String = r.get::<_, Option<String>>(4)?.unwrap_or_else(|| "[]".into());
+            Ok(scaleplex_core::LabelTemplate {
+                id: r.get(0)?,
+                name: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                width_mm: r.get::<_, Option<i32>>(2)?.unwrap_or(40),
+                height_mm: r.get::<_, Option<i32>>(3)?.unwrap_or(30),
+                elements: serde_json::from_str::<Vec<scaleplex_core::LabelElement>>(&elements_json)
+                    .unwrap_or_default(),
+                note: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+            })
+        })
+        .map_err(e)?;
+    Ok(rows.filter_map(|r| r.ok()).collect())
+}
+
+/// 新增（id<=0）或更新标签模板，返回 id。
+pub fn save_label(conn: &Connection, t: &scaleplex_core::LabelTemplate) -> DbResult<i64> {
+    let json = serde_json::to_string(&t.elements).map_err(|e| e.to_string())?;
+    if t.id <= 0 {
+        conn.execute(
+            "INSERT INTO label_template(name, width_mm, height_mm, elements_json, note) VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![t.name, t.width_mm, t.height_mm, json, t.note],
+        )
+        .map_err(e)?;
+        Ok(conn.last_insert_rowid())
+    } else {
+        conn.execute(
+            "UPDATE label_template SET name=?1, width_mm=?2, height_mm=?3, elements_json=?4, note=?5 WHERE id=?6",
+            rusqlite::params![t.name, t.width_mm, t.height_mm, json, t.note, t.id],
+        )
+        .map_err(e)?;
+        Ok(t.id)
+    }
+}
+
+pub fn delete_label(conn: &Connection, id: i64) -> DbResult<()> {
+    conn.execute("DELETE FROM label_template WHERE id = ?1", rusqlite::params![id])
+        .map_err(e)?;
+    Ok(())
+}
