@@ -1,4 +1,5 @@
 pub mod dahua;
+pub mod mettler;
 
 use async_trait::async_trait;
 use scaleplex_core::{BatchResult, PluItem, ScaleBrand, ScaleDevice, ScaleStatus, TradeRecord};
@@ -52,11 +53,12 @@ pub trait ScaleDriver: Send + Sync {
 
 /// 已实现（Rust）的品牌驱动注册表。
 ///
-/// 已迁移：DAHUA（TMA_07）。其余品牌按阶段补齐，未迁移的品牌 `driver_for` 返回 None，
+/// 已迁移：DAHUA（TMA_07）、METTLER_TOLEDO（MTScaleAPI.dll 桥接）。其余品牌按阶段补齐，未迁移的品牌 `driver_for` 返回 None，
 /// 服务层会给出「该品牌驱动尚未迁移到 Tauri 版」的明确错误。
 pub fn driver_for(brand: ScaleBrand) -> Option<Arc<dyn ScaleDriver>> {
     match brand {
         ScaleBrand::Dahua => Some(Arc::new(dahua::DahuaDriver)),
+        ScaleBrand::MettlerToledo => Some(Arc::new(mettler::MettlerToledoDriver)),
         _ => None,
     }
 }

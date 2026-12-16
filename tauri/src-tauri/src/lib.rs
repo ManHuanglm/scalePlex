@@ -167,6 +167,10 @@ pub fn run() {
     eprintln!("[ScalePlex] {boot_note}");
     let _ = std::fs::write(std::env::temp_dir().join("scaleplex-tauri-boot.log"), &boot_note);
 
+    // 释放内置托利多工具链（MTScaleAPI.dll 等 → <data_dir>/tools/mettler）
+    let tools_dir = scaleplex_drivers::mettler::bridge::deploy_tools(&dir);
+    eprintln!("[ScalePlex] mettler tools dir = {}", tools_dir.display());
+
     let svc = match AppService::new(&db) {
         Ok(s) => s,
         Err(e) => {
